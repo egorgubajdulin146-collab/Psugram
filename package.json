@@ -1,0 +1,17 @@
+{
+  "name": "discord-web-clone-mvp",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev --workspace @discord-clone/api\" \"npm run dev --workspace @discord-clone/web\"",
+    "build": "npm run build --workspace @discord-clone/api && npm run build --workspace @discord-clone/web",
+    "start": "npm run start --workspace @discord-clone/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

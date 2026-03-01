@@ -1,0 +1,92 @@
+:root {
+  color-scheme: dark;
+  --line: rgba(112, 146, 197, 0.36);
+  --line-soft: rgba(112, 146, 197, 0.2);
+  --card-strong: linear-gradient(165deg, rgba(9, 16, 31, 0.98), rgba(10, 20, 37, 0.98));
+  --surface-soft: rgba(16, 30, 55, 0.78);
+  --tool-button-bg: rgba(25, 41, 70, 0.75);
+  --status-panel-bg: rgba(25, 35, 58, 0.82);
+  --list-bg: rgba(9, 22, 44, 0.8);
+  --chat-bg: rgba(5, 19, 37, 0.83);
+  --text-main: #e6f0ff;
+  --text-subtle: #9eb3d4;
+  --accent: #4db8ff;
+  --accent-strong: #73c9ff;
+  --accent-soft: rgba(77, 184, 255, 0.48);
+  --danger: #ff6d9d;
+  --text-soft-danger: #ffd6e5;
+  --focus-ring: rgba(77, 184, 255, 0.2);
+  --shadow: 0 16px 32px rgba(2, 8, 20, 0.35);
+  --active-tab-bg: rgba(48, 131, 196, 0.36);
+  --active-row-bg: rgba(74, 111, 158, 0.48);
+  --avatar-bg: rgba(77, 108, 176, 0.45);
+  --avatar-text: #dfe9ff;
+  --hint-bg: rgba(24, 56, 87, 0.62);
+  --bubble-incoming-bg: rgba(41, 63, 99, 0.45);
+  --bubble-incoming-border: rgba(106, 132, 174, 0.44);
+  --bubble-outgoing-bg: rgba(39, 84, 94, 0.72);
+  --bubble-outgoing-border: rgba(82, 176, 166, 0.45);
+  --video-dot-bg: rgba(80, 129, 198, 0.5);
+  --send-button-bg: rgba(58, 168, 237, 0.25);
+  --input-focus-bg: rgba(58, 168, 237, 0.08);
+  --profile-banner: linear-gradient(120deg, rgba(77, 141, 219, 0.55), rgba(40, 67, 125, 0.8));
+  --app-background: radial-gradient(circle at 9% 10%, rgba(76, 186, 255, 0.18) 0%, transparent 36%),
+    radial-gradient(circle at 90% 88%, rgba(255, 109, 157, 0.12) 0%, transparent 33%),
+    linear-gradient(158deg, #060b16 0%, #07101f 47%, #091528 100%);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --line: rgba(30, 40, 55, 0.2);
+  --line-soft: rgba(30, 40, 55, 0.12);
+  --card-strong: #ffffff;
+  --surface-soft: #ffffff;
+  --tool-button-bg: #f6f8fb;
+  --status-panel-bg: #f7f9fc;
+  --list-bg: #ffffff;
+  --chat-bg: #ffffff;
+  --text-main: #111111;
+  --text-subtle: #4f5968;
+  --accent: #1b8edb;
+  --accent-strong: #37ace8;
+  --accent-soft: rgba(27, 142, 219, 0.26);
+  --danger: #d5537f;
+  --text-soft-danger: #8b3f61;
+  --focus-ring: rgba(27, 142, 219, 0.14);
+  --shadow: 0 10px 24px rgba(23, 33, 47, 0.1);
+  --active-tab-bg: rgba(27, 142, 219, 0.18);
+  --active-row-bg: rgba(45, 118, 190, 0.22);
+  --avatar-bg: #dce7f8;
+  --avatar-text: #23354f;
+  --hint-bg: #eef3f9;
+  --bubble-incoming-bg: #f1f5fb;
+  --bubble-incoming-border: rgba(35, 49, 68, 0.16);
+  --bubble-outgoing-bg: #deedf8;
+  --bubble-outgoing-border: rgba(35, 114, 168, 0.22);
+  --video-dot-bg: #d4e4f7;
+  --send-button-bg: #dcecff;
+  --input-focus-bg: #f4f8ff;
+  --profile-banner: linear-gradient(120deg, #dce8fb, #e7edf8);
+  --app-background: #ffffff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+  font-family: "SF Pro Display", "Manrope", "Segoe UI", sans-serif;
+  color: var(--text-main);
+  background: var(--app-background);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
