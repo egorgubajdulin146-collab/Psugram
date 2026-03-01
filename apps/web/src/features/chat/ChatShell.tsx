@@ -13,6 +13,10 @@ type ThemeMode = "dark" | "light";
 type DialogType = "private" | "group";
 type MessageKind = "text" | "file" | "voice" | "video_note";
 type ProfileModalSection = "profile" | "settings";
+type OpenedVideoNote = {
+  url: string;
+  durationSec: number | null;
+};
 
 type ChatMessage = {
   id: string;
@@ -465,12 +469,13 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [videoStartedAt, setVideoStartedAt] = useState<number | null>(null);
   const [recordingTick, setRecordingTick] = useState(0);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [openedVideoUrl, setOpenedVideoUrl] = useState<string | null>(null);
+  const [openedVideoNote, setOpenedVideoNote] = useState<OpenedVideoNote | null>(null);
   const [profileHandle, setProfileHandle] = useState(() => buildDefaultHandle(user.displayName, user.id));
   const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null);
   const [profileBannerUrl, setProfileBannerUrl] = useState<string | null>(null);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [profileModalSection, setProfileModalSection] = useState<ProfileModalSection>("profile");
+  const [profileModalDialogId, setProfileModalDialogId] = useState<string>(SELF_DIALOG_ID);
   const [profileDraftName, setProfileDraftName] = useState(user.displayName);
   const [profileDraftHandle, setProfileDraftHandle] = useState(buildDefaultHandle(user.displayName, user.id));
   const [uiHint, setUiHint] = useState<string>("");
@@ -483,6 +488,19 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     () => dialogs.find((item) => item.id === selectedDialogId) ?? dialogs.find((item) => item.id === SELF_DIALOG_ID) ?? null,
     [dialogs, selectedDialogId]
   );
+  const selectedDialogHandle = useMemo(() => {
+    if (!selectedDialog || selectedDialog.id === SELF_DIALOG_ID) {
+      return profileHandle;
+    }
+
+    const normalized = normalizeHandle(selectedDialog.title);
+    return normalized.length >= 3 ? normalized : "psu_user";
+  }, [profileHandle, selectedDialog]);
+  const profileModalDialog = useMemo(
+    () => dialogs.find((item) => item.id === profileModalDialogId) ?? null,
+    [dialogs, profileModalDialogId]
+  );
+  const profileModalIsSelf = profileModalDialog?.id === SELF_DIALOG_ID;
 
   const selectedMessages = selectedDialog?.messages ?? [];
 
@@ -1018,6 +1036,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   function openProfileModal(section: ProfileModalSection) {
     setProfileDraftName(user.displayName);
     setProfileDraftHandle(profileHandle);
+    setProfileModalDialogId(SELF_DIALOG_ID);
     setProfileModalSection(section);
     setProfileModalOpen(true);
   }
@@ -1028,6 +1047,21 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
   function handleRename() {
     openProfileModal("profile");
+  }
+
+  function handleOpenSelectedProfile() {
+    if (!selectedDialog) {
+      return;
+    }
+
+    if (selectedDialog.id === SELF_DIALOG_ID) {
+      openProfileModal("profile");
+      return;
+    }
+
+    setProfileModalDialogId(selectedDialog.id);
+    setProfileModalSection("profile");
+    setProfileModalOpen(true);
   }
 
   function handleProfileModalSubmit(event: FormEvent<HTMLFormElement>) {
@@ -1166,13 +1200,18 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         <strong>⭕ Кружок</strong>
         <span>{formatDuration(message.durationSec)}</span>
         {message.mediaUrl ? (
-          <button
-            type="button"
-            className="video-note-thumb"
-            onClick={() => setOpenedVideoUrl(message.mediaUrl)}
-          >
-            <video preload="metadata" src={message.mediaUrl} className="video-note-player" muted playsInline />
-            <span className="video-note-play">▶</span>
+            <button
+              type="button"
+              className="video-note-thumb"
+              onClick={() =>
+                setOpenedVideoNote({
+                  url: message.mediaUrl as string,
+                  durationSec: message.durationSec
+                })
+              }
+            >
+              <video preload="metadata" src={message.mediaUrl} className="video-note-player" muted playsInline />
+              <span className="video-note-play">▶</span>
           </button>
         ) : null}
       </div>
@@ -1426,22 +1465,24 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             </div>
           )}
 
-          {openedVideoUrl ? (
-            <div className="video-modal-backdrop" onClick={() => setOpenedVideoUrl(null)}>
-              <div className="video-modal-card" onClick={(event) => event.stopPropagation()}>
-                <div className="video-modal-circle-wrap">
-                  <video controls autoPlay playsInline src={openedVideoUrl} className="video-modal-player video-modal-player-circle" />
-                </div>
-                <button type="button" className="video-modal-close" onClick={() => setOpenedVideoUrl(null)}>
-                  Закрыть
-                </button>
+          {openedVideoNote ? (
+            <div className="video-modal-backdrop" onClick={() => setOpenedVideoNote(null)}>
+              <div className="video-modal-circle-wrap" onClick={(event) => event.stopPropagation()}>
+                <video
+                  autoPlay
+                  loop
+                  playsInline
+                  src={openedVideoNote.url}
+                  className="video-modal-player video-modal-player-circle"
+                />
               </div>
+              <p className="video-modal-duration">Кружок {formatDuration(openedVideoNote.durationSec)}</p>
             </div>
           ) : null}
         </main>
 
         <aside className="info-column">
-          <section className="discord-profile-card">
+          <section className="psugram-profile-card">
             <div
               className="profile-banner"
               style={profileBannerUrl ? { backgroundImage: `url(${profileBannerUrl})` } : undefined}
@@ -1455,7 +1496,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             </div>
             <div className="profile-main">
               <h4>{selectedDialog?.title ?? user.displayName}</h4>
-              <p className="profile-handle">@{profileHandle}</p>
+              <p className="profile-handle">@{selectedDialogHandle}</p>
               <p>
                 {selectedDialog?.id === SELF_DIALOG_ID
                   ? "Личные сообщения"
@@ -1472,7 +1513,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               <strong>{selectedDialog?.id === SELF_DIALOG_ID ? "Избранное" : selectedDialog?.title ?? "Диалог"}</strong>
             </div>
 
-            <button type="button" className="full-profile-btn" onClick={handleRename}>
+            <button type="button" className="full-profile-btn" onClick={handleOpenSelectedProfile}>
               Полный профиль
             </button>
             <button type="button" className="full-profile-btn" onClick={() => avatarInputRef.current?.click()}>
@@ -1521,92 +1562,151 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       {profileModalOpen ? (
         <div className="profile-modal-backdrop" onClick={() => setProfileModalOpen(false)}>
           <div className="profile-modal-card" onClick={(event) => event.stopPropagation()}>
-            <div className="profile-modal-head">
-              <div className="profile-modal-tabs" role="tablist" aria-label="Профиль">
-                <button
-                  type="button"
-                  className={profileModalSection === "profile" ? "active" : ""}
-                  onClick={() => setProfileModalSection("profile")}
-                >
-                  Редактировать
-                </button>
-                <button
-                  type="button"
-                  className={profileModalSection === "settings" ? "active" : ""}
-                  onClick={() => setProfileModalSection("settings")}
-                >
-                  Настройки
-                </button>
-              </div>
-              <button type="button" className="icon-button" onClick={() => setProfileModalOpen(false)} aria-label="Закрыть окно">
-                ✕
-              </button>
-            </div>
-
-            <form className="profile-modal-form" onSubmit={handleProfileModalSubmit}>
-              <label>
-                Имя профиля
-                <input
-                  type="text"
-                  value={profileDraftName}
-                  onChange={(event) => setProfileDraftName(event.target.value)}
-                  minLength={2}
-                  maxLength={40}
-                  required
-                />
-              </label>
-
-              <label>
-                ID (как в Telegram)
-                <div className="handle-input-wrap">
-                  <span>@</span>
-                  <input
-                    type="text"
-                    value={profileDraftHandle}
-                    onChange={(event) => setProfileDraftHandle(event.target.value)}
-                    minLength={3}
-                    maxLength={32}
-                    required
-                  />
-                </div>
-              </label>
-
-              <label>
-                Телефон
-                <input type="text" value={maskPhone(user.login)} readOnly />
-              </label>
-
-              {profileModalSection === "settings" ? (
-                <div className="profile-modal-settings">
-                  <p>Оформление и медиа профиля</p>
-                  <div className="profile-modal-theme-row">
-                    <button type="button" className={theme === "dark" ? "active" : ""} onClick={() => setTheme("dark")}>
-                      Тёмная
+            {profileModalIsSelf ? (
+              <>
+                <div className="profile-modal-head">
+                  <div className="profile-modal-tabs" role="tablist" aria-label="Профиль">
+                    <button
+                      type="button"
+                      className={profileModalSection === "profile" ? "active" : ""}
+                      onClick={() => setProfileModalSection("profile")}
+                    >
+                      Редактировать
                     </button>
-                    <button type="button" className={theme === "light" ? "active" : ""} onClick={() => setTheme("light")}>
-                      Светлая
+                    <button
+                      type="button"
+                      className={profileModalSection === "settings" ? "active" : ""}
+                      onClick={() => setProfileModalSection("settings")}
+                    >
+                      Настройки
                     </button>
                   </div>
-                  <div className="profile-modal-media-row">
-                    <button type="button" onClick={() => avatarInputRef.current?.click()}>
-                      Фото профиля
+                  <button
+                    type="button"
+                    className="icon-button"
+                    onClick={() => setProfileModalOpen(false)}
+                    aria-label="Закрыть окно"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <form className="profile-modal-form" onSubmit={handleProfileModalSubmit}>
+                  <label>
+                    Имя профиля
+                    <input
+                      type="text"
+                      value={profileDraftName}
+                      onChange={(event) => setProfileDraftName(event.target.value)}
+                      minLength={2}
+                      maxLength={40}
+                      required
+                    />
+                  </label>
+
+                  <label>
+                    ID (как в Telegram)
+                    <div className="handle-input-wrap">
+                      <span>@</span>
+                      <input
+                        type="text"
+                        value={profileDraftHandle}
+                        onChange={(event) => setProfileDraftHandle(event.target.value)}
+                        minLength={3}
+                        maxLength={32}
+                        required
+                      />
+                    </div>
+                  </label>
+
+                  <label>
+                    Телефон
+                    <input type="text" value={maskPhone(user.login)} readOnly />
+                  </label>
+
+                  {profileModalSection === "settings" ? (
+                    <div className="profile-modal-settings">
+                      <p>Оформление и медиа профиля</p>
+                      <div className="profile-modal-theme-row">
+                        <button type="button" className={theme === "dark" ? "active" : ""} onClick={() => setTheme("dark")}>
+                          Тёмная
+                        </button>
+                        <button type="button" className={theme === "light" ? "active" : ""} onClick={() => setTheme("light")}>
+                          Светлая
+                        </button>
+                      </div>
+                      <div className="profile-modal-media-row">
+                        <button type="button" onClick={() => avatarInputRef.current?.click()}>
+                          Фото профиля
+                        </button>
+                        <button type="button" onClick={() => bannerInputRef.current?.click()}>
+                          Обои профиля
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div className="profile-modal-actions">
+                    <button type="button" className="theme-toggle" onClick={() => setProfileModalOpen(false)}>
+                      Отмена
                     </button>
-                    <button type="button" onClick={() => bannerInputRef.current?.click()}>
-                      Обои профиля
+                    <button type="submit" className="send-button">
+                      Сохранить
+                    </button>
+                  </div>
+                </form>
+              </>
+            ) : (
+              <>
+                <div className="profile-modal-head">
+                  <h4 className="profile-view-title">Профиль пользователя</h4>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    onClick={() => setProfileModalOpen(false)}
+                    aria-label="Закрыть окно"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="profile-modal-form">
+                  <label>
+                    Имя профиля
+                    <input type="text" value={profileModalDialog?.title ?? "Пользователь"} readOnly />
+                  </label>
+                  <label>
+                    ID (как в Telegram)
+                    <div className="handle-input-wrap">
+                      <span>@</span>
+                      <input
+                        type="text"
+                        value={normalizeHandle(profileModalDialog?.title ?? "") || "psu_user"}
+                        readOnly
+                      />
+                    </div>
+                  </label>
+                  <label>
+                    Чат
+                    <input
+                      type="text"
+                      value={
+                        profileModalDialog?.type === "group"
+                          ? "Групповой чат"
+                          : profileModalDialog
+                            ? "Личные сообщения"
+                            : "Диалог"
+                      }
+                      readOnly
+                    />
+                  </label>
+                  <div className="profile-modal-actions">
+                    <button type="button" className="send-button" onClick={() => setProfileModalOpen(false)}>
+                      Закрыть
                     </button>
                   </div>
                 </div>
-              ) : null}
-
-              <div className="profile-modal-actions">
-                <button type="button" className="theme-toggle" onClick={() => setProfileModalOpen(false)}>
-                  Отмена
-                </button>
-                <button type="submit" className="send-button">
-                  Сохранить
-                </button>
-              </div>
-            </form>
+              </>
+            )}
           </div>
         </div>
       ) : null}

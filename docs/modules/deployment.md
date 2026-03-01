@@ -15,13 +15,13 @@
 
 - Установить Node.js 20+ и npm.
 - Установить Nginx (или Caddy/Apache).
-- Подготовить рабочую папку, например `/opt/discord-web-mvp`.
+- Подготовить рабочую папку, например `/opt/psugram`.
 
 ## 2. Деплой кода
 
 ```bash
 ssh user@server
-cd /opt/discord-web-mvp
+cd /opt/psugram
 # git clone/pull
 npm install
 cp apps/api/.env.example apps/api/.env
@@ -48,7 +48,7 @@ cp apps/web/.env.example apps/web/.env
 Важно:
 - папка `UPLOAD_DIR` должна быть доступна на запись процессу API;
 - для домена можно указать, например:
-  - `WEB_ORIGIN=http://discord.gubaydulin.xyz`
+  - `WEB_ORIGIN=http://psugram.gubaydulin.xyz`
 
 ## 4. Настроить `apps/web/.env`
 
@@ -79,7 +79,7 @@ npm run start
 Пример `pm2`:
 ```bash
 npm i -g pm2
-pm2 start npm --name discord-api -- run start
+pm2 start npm --name psugram-api -- run start
 pm2 save
 pm2 startup
 ```
@@ -89,10 +89,10 @@ pm2 startup
 ```nginx
 server {
   listen 80;
-  server_name discord.gubaydulin.xyz;
+  server_name psugram.gubaydulin.xyz;
   client_max_body_size 20m;
 
-  root /opt/discord-web-mvp/apps/web/dist;
+  root /opt/psugram/apps/web/dist;
   index index.html;
 
   location /api/ {
@@ -125,7 +125,7 @@ server {
 Проверьте по шагам:
 1. В прод-сборке фронта не должен остаться `VITE_API_URL=http://localhost:4000`.
 2. Если используете same-origin `/api`, `VITE_API_URL` должен быть пустым, затем нужен `npm run build`.
-3. `WEB_ORIGIN` в API должен включать фактический origin фронта (например `http://discord.gubaydulin.xyz`).
+3. `WEB_ORIGIN` в API должен включать фактический origin фронта (например `http://psugram.gubaydulin.xyz`).
 4. Nginx должен проксировать `/api` на API-процесс.
 5. Для realtime Nginx должен проксировать `/ws` с `Upgrade/Connection`.
 6. После правок перезапустить API и веб-сервер.

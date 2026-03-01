@@ -8,13 +8,13 @@ const apiRoot = path.resolve(__dirname, "../..");
 const nodeEnv = process.env.NODE_ENV ?? "development";
 const isProduction = nodeEnv === "production";
 
-const legacyDefaultDbPath = path.resolve(apiRoot, "data/discord-clone.sqlite");
+const legacyDefaultDbPath = path.resolve(apiRoot, "data/psugram.sqlite");
 const legacyDefaultUploadDir = path.resolve(apiRoot, "uploads");
 const defaultPersistentDataRoot = process.env.HOME
-  ? path.resolve(process.env.HOME, ".discord-clone")
-  : path.resolve("/var/lib/discord-clone");
+  ? path.resolve(process.env.HOME, ".psugram")
+  : path.resolve("/var/lib/psugram");
 const defaultDbPath = isProduction
-  ? path.resolve(defaultPersistentDataRoot, "discord-clone.sqlite")
+  ? path.resolve(defaultPersistentDataRoot, "psugram.sqlite")
   : legacyDefaultDbPath;
 
 const configuredDbPath = process.env.DB_PATH;
@@ -86,17 +86,17 @@ if (!configuredUploadDir && isProduction && resolvedUploadDir !== legacyDefaultU
 export const env = {
   NODE_ENV: nodeEnv,
   PORT: Number(process.env.PORT ?? 4000),
-  JWT_SECRET: process.env.JWT_SECRET ?? "discord-clone-dev-secret",
+  JWT_SECRET: process.env.JWT_SECRET ?? "psugram-dev-secret",
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN ?? "14d",
   WEB_ORIGIN: process.env.WEB_ORIGIN ?? "http://localhost:5173",
   DB_PATH: resolvedDbPath,
-  PASSWORD_PEPPER: process.env.PASSWORD_PEPPER ?? "discord-clone-dev-pepper",
+  PASSWORD_PEPPER: process.env.PASSWORD_PEPPER ?? "psugram-dev-pepper",
   MESSAGE_ENCRYPTION_SECRET:
-    process.env.MESSAGE_ENCRYPTION_SECRET ?? "discord-clone-dev-message-secret",
+    process.env.MESSAGE_ENCRYPTION_SECRET ?? "psugram-dev-message-secret",
   ATTACHMENT_ENCRYPTION_SECRET:
     process.env.ATTACHMENT_ENCRYPTION_SECRET ??
     process.env.MESSAGE_ENCRYPTION_SECRET ??
-    "discord-clone-dev-attachment-secret",
+    "psugram-dev-attachment-secret",
   STORAGE_DRIVER: storageDriver === "s3" ? "s3" : "local",
   UPLOAD_DIR: resolvedUploadDir,
   S3_BUCKET: process.env.S3_BUCKET ?? "",
@@ -110,7 +110,7 @@ export const env = {
   MAX_VOICE_ATTACHMENT_MB: Number(process.env.MAX_VOICE_ATTACHMENT_MB ?? 64),
   ONLINE_WINDOW_SECONDS: Number(process.env.ONLINE_WINDOW_SECONDS ?? 45),
   TENOR_API_KEY: process.env.TENOR_API_KEY ?? "",
-  TENOR_CLIENT_KEY: process.env.TENOR_CLIENT_KEY ?? "discord-clone-mvp"
+  TENOR_CLIENT_KEY: process.env.TENOR_CLIENT_KEY ?? "psugram-mvp"
 } as const;
 
 if (env.STORAGE_DRIVER === "s3") {

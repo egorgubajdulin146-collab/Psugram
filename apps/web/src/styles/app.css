@@ -784,19 +784,11 @@
   inset: 0;
   z-index: 60;
   display: grid;
-  place-items: center;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
   background: rgba(5, 10, 18, 0.65);
   backdrop-filter: blur(8px);
-}
-
-.video-modal-card {
-  inline-size: min(660px, calc(100% - 40px));
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface-soft);
-  padding: 12px;
-  display: grid;
-  gap: 10px;
 }
 
 .video-modal-circle-wrap {
@@ -823,14 +815,14 @@
   object-fit: contain;
 }
 
-.video-modal-close {
-  justify-self: end;
+.video-modal-duration {
+  margin: 0;
+  padding: 6px 10px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--tool-button-bg);
+  border-radius: 999px;
+  background: rgba(8, 17, 34, 0.8);
   color: var(--text-main);
-  padding: 8px 12px;
-  cursor: pointer;
+  font-size: 0.92rem;
 }
 
 .profile-modal-backdrop {
@@ -859,6 +851,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+.profile-view-title {
+  margin: 0;
+  font-size: 1.2rem;
 }
 
 .profile-modal-tabs {
@@ -1012,14 +1009,14 @@
   background-clip: content-box;
 }
 
-.discord-profile-card,
+.psugram-profile-card,
 .meta-card {
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--surface-soft);
 }
 
-.discord-profile-card {
+.psugram-profile-card {
   overflow: hidden;
 }
 

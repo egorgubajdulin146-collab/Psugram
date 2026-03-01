@@ -1,6 +1,6 @@
 # API
 
-Express + SQLite backend для Discord Web Clone MVP.
+Express + SQLite backend для PSUgram MVP.
 
 ## Роль API в проекте
 
@@ -23,19 +23,19 @@ API - центральный слой бизнес-логики:
 - `src/db` - SQLite client + миграции
 
 ## Документация
-- `/Users/heca/Documents/Discord/docs/how-chat-works.md`
-- `/Users/heca/Documents/Discord/docs/modules/auth.md`
-- `/Users/heca/Documents/Discord/docs/modules/users.md`
-- `/Users/heca/Documents/Discord/docs/modules/dm.md`
-- `/Users/heca/Documents/Discord/docs/modules/emoji.md`
-- `/Users/heca/Documents/Discord/docs/modules/gif.md`
-- `/Users/heca/Documents/Discord/docs/modules/link-preview.md`
-- `/Users/heca/Documents/Discord/docs/modules/realtime.md`
-- `/Users/heca/Documents/Discord/docs/modules/security.md`
-- `/Users/heca/Documents/Discord/docs/modules/database.md`
-- `/Users/heca/Documents/Discord/docs/modules/deployment.md`
+- `/Users/heca/Documents/Psugram/docs/how-chat-works.md`
+- `/Users/heca/Documents/Psugram/docs/modules/auth.md`
+- `/Users/heca/Documents/Psugram/docs/modules/users.md`
+- `/Users/heca/Documents/Psugram/docs/modules/dm.md`
+- `/Users/heca/Documents/Psugram/docs/modules/emoji.md`
+- `/Users/heca/Documents/Psugram/docs/modules/gif.md`
+- `/Users/heca/Documents/Psugram/docs/modules/link-preview.md`
+- `/Users/heca/Documents/Psugram/docs/modules/realtime.md`
+- `/Users/heca/Documents/Psugram/docs/modules/security.md`
+- `/Users/heca/Documents/Psugram/docs/modules/database.md`
+- `/Users/heca/Documents/Psugram/docs/modules/deployment.md`
 
 ## Запуск (из корня монорепо)
 - dev: `npm run dev`
-- build: `npm run build --workspace @discord-clone/api`
+- build: `npm run build --workspace @psugram/api`
 - start: `npm run start`

@@ -1,6 +1,6 @@
 # Web
 
-React + Vite frontend для Discord Web Clone MVP.
+React + Vite frontend для PSUgram MVP.
 
 ## Роль frontend в проекте
 
@@ -22,13 +22,13 @@ Frontend отвечает за UX и orchestration пользовательск�
 - mobile адаптация + light/dark тема.
 
 ## Документация
-- `/Users/heca/Documents/Discord/docs/how-chat-works.md`
-- `/Users/heca/Documents/Discord/docs/modules/frontend.md`
-- `/Users/heca/Documents/Discord/docs/modules/emoji.md`
-- `/Users/heca/Documents/Discord/docs/modules/gif.md`
-- `/Users/heca/Documents/Discord/docs/modules/link-preview.md`
-- `/Users/heca/Documents/Discord/docs/modules/realtime.md`
+- `/Users/heca/Documents/Psugram/docs/how-chat-works.md`
+- `/Users/heca/Documents/Psugram/docs/modules/frontend.md`
+- `/Users/heca/Documents/Psugram/docs/modules/emoji.md`
+- `/Users/heca/Documents/Psugram/docs/modules/gif.md`
+- `/Users/heca/Documents/Psugram/docs/modules/link-preview.md`
+- `/Users/heca/Documents/Psugram/docs/modules/realtime.md`
 
 ## Запуск (из корня монорепо)
 - dev: `npm run dev`
-- build: `npm run build --workspace @discord-clone/web`
+- build: `npm run build --workspace @psugram/web`

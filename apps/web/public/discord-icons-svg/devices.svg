@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none">
-  <rect x="3.8" y="5.0" width="12.2" height="9.2" rx="1.8" ry="1.8" fill="none" stroke="rgba(181,186,193,1.000)" stroke-width="2" />
-  <polyline points="8.500,16.200 11.300,16.200" fill="none" stroke="rgba(181,186,193,1.000)" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="round" />
-  <polyline points="9.900,14.200 9.900,16.200" fill="none" stroke="rgba(181,186,193,1.000)" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="round" />
-  <rect x="15.5" y="8.0" width="5.0" height="11.0" rx="1.4" ry="1.4" fill="none" stroke="rgba(181,186,193,1.000)" stroke-width="1.8" />
-  <circle cx="18.0" cy="16.8" r="0.5" fill="rgba(181,186,193,1.000)" />
-</svg>

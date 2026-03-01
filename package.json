@@ -1,5 +1,5 @@
 {
-  "name": "discord-web-clone-mvp",
+  "name": "psugram",
   "private": true,
   "version": "0.1.0",
   "workspaces": [
@@ -7,9 +7,9 @@
     "apps/web"
   ],
   "scripts": {
-    "dev": "concurrently \"npm run dev --workspace @discord-clone/api\" \"npm run dev --workspace @discord-clone/web\"",
-    "build": "npm run build --workspace @discord-clone/api && npm run build --workspace @discord-clone/web",
-    "start": "npm run start --workspace @discord-clone/api"
+    "dev": "concurrently \"npm run dev --workspace @psugram/api\" \"npm run dev --workspace @psugram/web\"",
+    "build": "npm run build --workspace @psugram/api && npm run build --workspace @psugram/web",
+    "start": "npm run start --workspace @psugram/api"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

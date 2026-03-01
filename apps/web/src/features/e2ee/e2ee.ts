@@ -26,8 +26,8 @@ type E2eeEnvelopeV1 = {
 
 const E2EE_FILE_MAGIC = new Uint8Array([0x45, 0x32, 0x46, 0x31]); // E2F1
 
-const LOCAL_E2EE_IDENTITY_KEY = "discord_clone_e2ee_identity_v1";
-const LOCAL_E2EE_CACHE_KEY_SALT = "discord_clone_local_e2ee_cache_v1";
+const LOCAL_E2EE_IDENTITY_KEY = "psugram_e2ee_identity_v1";
+const LOCAL_E2EE_CACHE_KEY_SALT = "psugram_local_e2ee_cache_v1";
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";

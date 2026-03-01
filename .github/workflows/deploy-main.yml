@@ -76,7 +76,7 @@ jobs:
             --exclude "apps/api/uploads/*" \
             --exclude "apps/api/.env" \
             --exclude "apps/web/.env" \
-            ./ "${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH:-/opt/discord-web-mvp}/"
+            ./ "${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH:-/opt/psugram}/"
 
       - name: Build and restart services on server
         env:
@@ -89,13 +89,13 @@ jobs:
           set -euo pipefail
           ssh -p "${DEPLOY_PORT:-22}" "${DEPLOY_USER}@${DEPLOY_HOST}" '
             set -euo pipefail
-            cd "${DEPLOY_PATH:-/opt/discord-web-mvp}"
+            cd "${DEPLOY_PATH:-/opt/psugram}"
             npm ci
             npm run build
-            if pm2 restart "${PM2_APP_NAME:-discord-api}" --update-env; then
+            if pm2 restart "${PM2_APP_NAME:-psugram-api}" --update-env; then
               true
             else
-              pm2 start npm --name "${PM2_APP_NAME:-discord-api}" -- run start
+              pm2 start npm --name "${PM2_APP_NAME:-psugram-api}" -- run start
             fi
             pm2 save
             nginx -t
@@ -106,7 +106,7 @@ jobs:
             until curl -fsS http://127.0.0.1:4000/health; do
               attempts=$((attempts + 1))
               if [ "$attempts" -ge 20 ]; then
-                pm2 logs "${PM2_APP_NAME:-discord-api}" --lines 120 --nostream || true
+                pm2 logs "${PM2_APP_NAME:-psugram-api}" --lines 120 --nostream || true
                 exit 1
               fi
               sleep 1

@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none">
-  <rect x="5.4" y="6.4" width="3.1999999999999993" height="3.1999999999999993" rx="0.8" ry="0.8" fill="none" stroke="rgba(181,186,193,1.000)" stroke-width="1.6" />
-  <rect x="10.4" y="6.4" width="3.1999999999999993" height="3.1999999999999993" rx="0.8" ry="0.8" fill="none" stroke="rgba(181,186,193,1.000)" stroke-width="1.6" />
-  <rect x="5.4" y="11.4" width="3.1999999999999993" height="3.1999999999999993" rx="0.8" ry="0.8" fill="none" stroke="rgba(181,186,193,1.000)" stroke-width="1.6" />
-  <rect x="10.4" y="11.4" width="3.1999999999999993" height="3.1999999999999993" rx="0.8" ry="0.8" fill="none" stroke="rgba(181,186,193,1.000)" stroke-width="1.6" />
-  <polyline points="15.500,14.000 17.200,15.800 20.200,11.800" fill="none" stroke="rgba(181,186,193,1.000)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-</svg>

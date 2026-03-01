@@ -61,7 +61,7 @@ linkPreviewRouter.get(
         redirect: "follow",
         signal: controller.signal,
         headers: {
-          "User-Agent": "DiscordCloneBot/0.1 (+link-preview)"
+          "User-Agent": "PSUgramBot/0.1 (+link-preview)"
         }
       });
     } catch {

@@ -10,7 +10,7 @@ export type E2eeSearchScanState = {
   initialized: boolean;
 };
 
-const DB_NAME = "discord_clone_e2ee_search";
+const DB_NAME = "psugram_e2ee_search";
 const DB_VERSION = 1;
 const MESSAGES_STORE = "dm_search_messages";
 const SCAN_STATE_STORE = "dm_search_scan_state";
