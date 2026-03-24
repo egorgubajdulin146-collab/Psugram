@@ -1,6 +1,12 @@
-import { ChangeEvent, FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState, WheelEvent } from "react";
+import { ChangeEvent, FormEvent, KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, useEffect, useMemo, useRef, useState, WheelEvent } from "react";
 import { EmojiPicker } from "../emoji/EmojiPicker";
 import { SystemEmoji, User } from "../../types";
+import microphoneIcon from "../../assets/icons/microphone.png";
+import paperclipIcon from "../../assets/icons/paperclip.png";
+import searchIcon from "../../assets/icons/search.png";
+import phoneIcon from "../../assets/icons/phone.png";
+import circleCameraIcon from "../../assets/icons/circle-camera.png";
+import stickersIcon from "../../assets/icons/stickers.png";
 
 type Props = {
   token: string;
@@ -18,6 +24,30 @@ type OpenedVideoNote = {
   durationSec: number | null;
 };
 
+type ForwardDraft = {
+  sourceDialogId: string;
+  message: ChatMessage;
+};
+
+type MessageReplyDraft = {
+  id: string;
+  author: string;
+  text: string;
+};
+
+type MessageContextMenuState = {
+  messageId: string;
+  x: number;
+  y: number;
+};
+
+type ActiveCallState = {
+  peerTitle: string;
+  startedAt: number;
+  muted: boolean;
+  status: "connecting" | "active";
+};
+
 type ChatMessage = {
   id: string;
   author: string;
@@ -30,6 +60,7 @@ type ChatMessage = {
   fileSize: number | null;
   mediaUrl: string | null;
   mimeType: string | null;
+  replyTo?: MessageReplyDraft | null;
 };
 
 type FolderItem = {
@@ -129,6 +160,26 @@ function formatBytes(value: number | null): string {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function getDialogSubtitleFromMessage(message: ChatMessage): string {
+  if (message.kind === "text") {
+    return message.text || "Текстовое сообщение";
+  }
+
+  if (message.kind === "file") {
+    return `Файл: ${message.fileName ?? "вложение"}`;
+  }
+
+  if (message.kind === "voice") {
+    return `Голосовое ${formatDuration(message.durationSec)}`;
+  }
+
+  return `Кружок ${formatDuration(message.durationSec)}`;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function normalizeHandle(value: string): string {
   return value
     .toLowerCase()
@@ -147,6 +198,22 @@ function buildDefaultHandle(displayName: string, userId: string): string {
 
   const suffix = userId.replace(/[^a-z0-9]/gi, "").slice(-6).toLowerCase() || "user";
   return `psu_${suffix}`;
+}
+
+function buildIntroMessage(author: string, text: string): ChatMessage {
+  return {
+    id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    author,
+    mine: false,
+    kind: "text",
+    text,
+    time: nowTime(),
+    durationSec: null,
+    fileName: null,
+    fileSize: null,
+    mediaUrl: null,
+    mimeType: null
+  };
 }
 
 function getPreferredVoiceMimeType(): string | undefined {
@@ -371,7 +438,8 @@ function normalizeMessage(message: ChatMessage): ChatMessage {
       typeof message.mediaUrl === "string" && message.mediaUrl.startsWith("blob:")
         ? null
         : (message.mediaUrl ?? null),
-    mimeType: message.mimeType ?? null
+    mimeType: message.mimeType ?? null,
+    replyTo: message.replyTo ?? null
   };
 }
 
@@ -436,7 +504,9 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const bannerInputRef = useRef<HTMLInputElement | null>(null);
   const messageListRef = useRef<HTMLDivElement | null>(null);
+  const messageRefs = useRef<Record<string, HTMLElement | null>>({});
   const draftInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const chatSearchInputRef = useRef<HTMLInputElement | null>(null);
   const composerFieldRef = useRef<HTMLDivElement | null>(null);
   const circlePreviewRef = useRef<HTMLVideoElement | null>(null);
 
@@ -445,6 +515,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const videoRecorderRef = useRef<MediaRecorder | null>(null);
   const videoChunksRef = useRef<Blob[]>([]);
   const videoStreamRef = useRef<MediaStream | null>(null);
+  const callStreamRef = useRef<MediaStream | null>(null);
 
   const initialStateRef = useRef<PersistedChatState | null>(null);
   if (initialStateRef.current === null) {
@@ -463,6 +534,9 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [activeFolderId, setActiveFolderId] = useState<string>(initialActiveFolderId);
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
+  const [chatSearchOpen, setChatSearchOpen] = useState(false);
+  const [chatSearchQuery, setChatSearchQuery] = useState("");
+  const [chatSearchIndex, setChatSearchIndex] = useState(0);
   const [recordingVoice, setRecordingVoice] = useState(false);
   const [recordingVideoNote, setRecordingVideoNote] = useState(false);
   const [voiceStartedAt, setVoiceStartedAt] = useState<number | null>(null);
@@ -470,6 +544,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [recordingTick, setRecordingTick] = useState(0);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [openedVideoNote, setOpenedVideoNote] = useState<OpenedVideoNote | null>(null);
+  const [forwardDraft, setForwardDraft] = useState<ForwardDraft | null>(null);
+  const [replyDraft, setReplyDraft] = useState<MessageReplyDraft | null>(null);
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
+  const [messageContextMenu, setMessageContextMenu] = useState<MessageContextMenuState | null>(null);
+  const [activeCall, setActiveCall] = useState<ActiveCallState | null>(null);
   const [profileHandle, setProfileHandle] = useState(() => buildDefaultHandle(user.displayName, user.id));
   const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null);
   const [profileBannerUrl, setProfileBannerUrl] = useState<string | null>(null);
@@ -503,6 +583,40 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const profileModalIsSelf = profileModalDialog?.id === SELF_DIALOG_ID;
 
   const selectedMessages = selectedDialog?.messages ?? [];
+  const forwardTargets = useMemo(() => {
+    if (!forwardDraft) {
+      return [];
+    }
+
+    return dialogs.filter((dialog) => dialog.id !== forwardDraft.sourceDialogId);
+  }, [dialogs, forwardDraft]);
+  const contextMenuMessage = useMemo(
+    () => selectedMessages.find((message) => message.id === messageContextMenu?.messageId) ?? null,
+    [messageContextMenu?.messageId, selectedMessages]
+  );
+  const normalizedChatSearchQuery = chatSearchQuery.trim().toLowerCase();
+  const chatSearchMatches = useMemo(() => {
+    if (!normalizedChatSearchQuery) {
+      return [];
+    }
+
+    return selectedMessages
+      .map((message) => {
+        const haystack = [
+          message.author,
+          message.text,
+          message.fileName ?? "",
+          message.replyTo?.author ?? "",
+          message.replyTo?.text ?? ""
+        ]
+          .join("\n")
+          .toLowerCase();
+
+        return haystack.includes(normalizedChatSearchQuery) ? message.id : null;
+      })
+      .filter((value): value is string => Boolean(value));
+  }, [normalizedChatSearchQuery, selectedMessages]);
+  const activeSearchMessageId = chatSearchMatches[chatSearchIndex] ?? null;
 
   const filteredDialogs = useMemo(() => {
     return dialogs.filter((item) => {
@@ -618,6 +732,34 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   }, [profileModalOpen]);
 
   useEffect(() => {
+    if (!messageContextMenu) {
+      return;
+    }
+
+    function handlePointerDown(event: globalThis.MouseEvent) {
+      const target = event.target;
+      if (target instanceof Element && target.closest(".message-context-menu")) {
+        return;
+      }
+
+      setMessageContextMenu(null);
+    }
+
+    function handleEsc(event: globalThis.KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMessageContextMenu(null);
+      }
+    }
+
+    window.addEventListener("mousedown", handlePointerDown);
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      window.removeEventListener("mousedown", handlePointerDown);
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [messageContextMenu]);
+
+  useEffect(() => {
     if (!recordingVoice && !recordingVideoNote) {
       return;
     }
@@ -628,6 +770,18 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
     return () => window.clearInterval(timer);
   }, [recordingVideoNote, recordingVoice]);
+
+  useEffect(() => {
+    if (!activeCall) {
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      setRecordingTick((prev) => prev + 1);
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [activeCall]);
 
   useEffect(() => {
     const textarea = draftInputRef.current;
@@ -651,6 +805,16 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       setSelectedDialogId(selectedDialog.id);
     }
   }, [selectedDialog, selectedDialogId]);
+
+  useEffect(() => {
+    setMessageContextMenu(null);
+    setSelectedMessageId(null);
+    setReplyDraft(null);
+    setEditingMessageId(null);
+    setChatSearchOpen(false);
+    setChatSearchQuery("");
+    setChatSearchIndex(0);
+  }, [selectedDialogId]);
 
   useEffect(() => {
     if (!folders.some((folder) => folder.id === activeFolderId)) {
@@ -695,6 +859,43 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   }, [selectedDialog?.id, selectedMessages.length]);
 
   useEffect(() => {
+    if (!chatSearchOpen) {
+      return;
+    }
+
+    chatSearchInputRef.current?.focus();
+  }, [chatSearchOpen]);
+
+  useEffect(() => {
+    setChatSearchIndex(0);
+  }, [chatSearchQuery, selectedDialogId]);
+
+  useEffect(() => {
+    if (chatSearchMatches.length === 0) {
+      setChatSearchIndex(0);
+      return;
+    }
+
+    setChatSearchIndex((prev) => Math.min(prev, chatSearchMatches.length - 1));
+  }, [chatSearchMatches.length]);
+
+  useEffect(() => {
+    if (!activeSearchMessageId) {
+      return;
+    }
+
+    const node = messageRefs.current[activeSearchMessageId];
+    if (!node) {
+      return;
+    }
+
+    node.scrollIntoView({
+      block: "center",
+      behavior: "smooth"
+    });
+  }, [activeSearchMessageId]);
+
+  useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (!showEmojiPicker) {
         return;
@@ -719,6 +920,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       }
 
       videoStreamRef.current?.getTracks().forEach((track) => track.stop());
+      callStreamRef.current?.getTracks().forEach((track) => track.stop());
     };
   }, []);
 
@@ -747,9 +949,39 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       return;
     }
 
-    appendMessage(selectedDialog.id, buildTextMessage(text), text);
+    if (editingMessageId) {
+      setDialogs((prev) =>
+        prev.map((dialog) => {
+          if (dialog.id !== selectedDialog.id) {
+            return dialog;
+          }
+
+          const nextMessages = dialog.messages.map((message) =>
+            message.id === editingMessageId
+              ? {
+                  ...message,
+                  text,
+                  time: nowTime()
+                }
+              : message
+          );
+
+          return updateDialogMetaFromMessages(dialog, nextMessages);
+        })
+      );
+      setUiHint("Сообщение изменено");
+      setEditingMessageId(null);
+      setSelectedMessageId(null);
+      setDraft("");
+      setShowEmojiPicker(false);
+      return;
+    }
+
+    appendMessage(selectedDialog.id, buildTextMessage(text, replyDraft), text);
     setDraft("");
     setShowEmojiPicker(false);
+    setReplyDraft(null);
+    setSelectedMessageId(null);
   }
 
   function handleDraftKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -791,7 +1023,27 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     );
   }
 
-  function buildTextMessage(text: string): ChatMessage {
+  function updateDialogMetaFromMessages(dialog: DialogItem, nextMessages: ChatMessage[]): DialogItem {
+    const lastMessage = nextMessages[nextMessages.length - 1] ?? null;
+
+    if (!lastMessage) {
+      return {
+        ...dialog,
+        subtitle: dialog.id === SELF_DIALOG_ID ? "Личные заметки" : "Сообщений пока нет",
+        lastTime: "—",
+        messages: nextMessages
+      };
+    }
+
+    return {
+      ...dialog,
+      subtitle: getDialogSubtitleFromMessage(lastMessage),
+      lastTime: lastMessage.time,
+      messages: nextMessages
+    };
+  }
+
+  function buildTextMessage(text: string, replyTo: MessageReplyDraft | null = null): ChatMessage {
     return {
       id: `m-${Date.now()}`,
       author: user.displayName,
@@ -803,7 +1055,19 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       fileName: null,
       fileSize: null,
       mediaUrl: null,
-      mimeType: null
+      mimeType: null,
+      replyTo
+    };
+  }
+
+  function cloneMessageForForward(message: ChatMessage): ChatMessage {
+    return {
+      ...message,
+      id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      author: user.displayName,
+      mine: true,
+      time: nowTime(),
+      replyTo: message.replyTo ?? null
     };
   }
 
@@ -812,8 +1076,282 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     submitCurrentDraft();
   }
 
+  function handleDeleteMessage(messageId: string) {
+    if (!selectedDialog) {
+      return;
+    }
+
+    const message = selectedDialog.messages.find((item) => item.id === messageId);
+    if (!message) {
+      return;
+    }
+
+    if (!message.mine) {
+      setUiHint("Можно удалить только своё сообщение");
+      return;
+    }
+
+    setDialogs((prev) =>
+      prev.map((dialog) => {
+        if (dialog.id !== selectedDialog.id) {
+          return dialog;
+        }
+
+        const nextMessages = dialog.messages.filter((item) => item.id !== messageId);
+        return updateDialogMetaFromMessages(dialog, nextMessages);
+      })
+    );
+    if (editingMessageId === messageId) {
+      setEditingMessageId(null);
+      setDraft("");
+    }
+    if (replyDraft?.id === messageId) {
+      setReplyDraft(null);
+    }
+    setMessageContextMenu(null);
+    setSelectedMessageId(null);
+    setUiHint("Сообщение удалено");
+  }
+
+  function handleOpenForward(message: ChatMessage) {
+    if (!selectedDialog) {
+      return;
+    }
+
+    setMessageContextMenu(null);
+    setSelectedMessageId(message.id);
+    setForwardDraft({
+      sourceDialogId: selectedDialog.id,
+      message
+    });
+  }
+
+  function handleStartReply(message: ChatMessage) {
+    setReplyDraft({
+      id: message.id,
+      author: message.author,
+      text: getDialogSubtitleFromMessage(message)
+    });
+    setEditingMessageId(null);
+    setSelectedMessageId(message.id);
+    setMessageContextMenu(null);
+    draftInputRef.current?.focus();
+  }
+
+  function handleStartEdit(message: ChatMessage) {
+    if (!message.mine || message.kind !== "text") {
+      setUiHint("Редактировать можно только своё текстовое сообщение");
+      setMessageContextMenu(null);
+      return;
+    }
+
+    setEditingMessageId(message.id);
+    setReplyDraft(null);
+    setSelectedMessageId(message.id);
+    setDraft(message.text);
+    setMessageContextMenu(null);
+    draftInputRef.current?.focus();
+  }
+
+  async function handleCopyMessageText(message: ChatMessage) {
+    if (!message.text.trim()) {
+      setUiHint("В этом сообщении нет текста для копирования");
+      setMessageContextMenu(null);
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(message.text);
+      setUiHint("Текст сообщения скопирован");
+    } catch {
+      setUiHint("Не удалось скопировать текст");
+    }
+    setMessageContextMenu(null);
+    setSelectedMessageId(message.id);
+  }
+
+  function handleForwardToDialog(targetDialogId: string) {
+    if (!forwardDraft) {
+      return;
+    }
+
+    const targetDialog = dialogs.find((dialog) => dialog.id === targetDialogId);
+    if (!targetDialog) {
+      return;
+    }
+
+    const forwardedMessage = cloneMessageForForward(forwardDraft.message);
+    appendMessage(targetDialogId, forwardedMessage, getDialogSubtitleFromMessage(forwardedMessage));
+    setSelectedDialogId(targetDialogId);
+    setForwardDraft(null);
+    setSelectedMessageId(null);
+    setUiHint(`Сообщение переслано в "${targetDialog.title}"`);
+  }
+
+  function handleDeleteGroup() {
+    if (!selectedDialog || selectedDialog.type !== "group") {
+      return;
+    }
+
+    const confirmed = window.confirm(`Удалить группу "${selectedDialog.title}"?`);
+    if (!confirmed) {
+      return;
+    }
+
+    const nextSelectedId =
+      dialogs.find((dialog) => dialog.id !== selectedDialog.id && dialog.folderId === selectedDialog.folderId)?.id ??
+      dialogs.find((dialog) => dialog.id !== selectedDialog.id)?.id ??
+      SELF_DIALOG_ID;
+
+    setDialogs((prev) => prev.filter((dialog) => dialog.id !== selectedDialog.id));
+    setSelectedDialogId(nextSelectedId);
+    if (profileModalDialogId === selectedDialog.id) {
+      setProfileModalOpen(false);
+      setProfileModalDialogId(SELF_DIALOG_ID);
+    }
+    setUiHint(`Группа "${selectedDialog.title}" удалена`);
+  }
+
+  function handleCreateChat() {
+    const candidate = window.prompt("Имя нового чата или группы", "");
+    if (!candidate) {
+      return;
+    }
+
+    const title = candidate.trim().slice(0, 40);
+    if (title.length < 2) {
+      setUiHint("Название должно быть минимум 2 символа");
+      return;
+    }
+
+    const createAsGroup = window.confirm("Создать как группу? Нажми OK для группы или Отмена для личного чата.");
+    const introMessage = createAsGroup
+      ? buildIntroMessage("PSUgram", `Группа "${title}" создана. Добавляйте участников и начинайте обсуждение.`)
+      : buildIntroMessage(title, "Новый диалог создан. Можно отправить первое сообщение.");
+
+    const nextDialog: DialogItem = {
+      id: `dlg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      folderId: activeFolderId,
+      type: createAsGroup ? "group" : "private",
+      title,
+      subtitle: createAsGroup ? "Новая группа" : "Новый чат",
+      initials: initials(title),
+      unread: 0,
+      lastTime: introMessage.time,
+      messages: [introMessage]
+    };
+
+    setDialogs((prev) => [nextDialog, ...prev]);
+    setSelectedDialogId(nextDialog.id);
+    setUiHint(createAsGroup ? `Группа "${title}" создана` : `Чат "${title}" создан`);
+  }
+
   function handleEmojiToggle() {
     setShowEmojiPicker((prev) => !prev);
+  }
+
+  function handleOpenChatSearch() {
+    setChatSearchOpen((prev) => {
+      const next = !prev;
+      if (!next) {
+        setChatSearchQuery("");
+        setChatSearchIndex(0);
+      }
+      return next;
+    });
+  }
+
+  function handleNextSearchResult(direction: 1 | -1) {
+    if (chatSearchMatches.length === 0) {
+      return;
+    }
+
+    setChatSearchIndex((prev) => {
+      const next = prev + direction;
+      if (next < 0) {
+        return chatSearchMatches.length - 1;
+      }
+      if (next >= chatSearchMatches.length) {
+        return 0;
+      }
+      return next;
+    });
+  }
+
+  async function handleStartCall() {
+    if (!selectedDialog) {
+      return;
+    }
+
+    if (recordingVoice || recordingVideoNote) {
+      setUiHint("Сначала завершите запись голосового или кружка");
+      return;
+    }
+
+    if (activeCall) {
+      setUiHint("Звонок уже активен");
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setUiHint("Звонки не поддерживаются в этом браузере");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      callStreamRef.current = stream;
+      setActiveCall({
+        peerTitle: selectedDialog.title,
+        startedAt: Date.now(),
+        muted: false,
+        status: "connecting"
+      });
+      window.setTimeout(() => {
+        setActiveCall((current) =>
+          current
+            ? {
+                ...current,
+                status: "active"
+              }
+            : null
+        );
+      }, 900);
+    } catch {
+      setUiHint("Не удалось получить доступ к микрофону");
+    }
+  }
+
+  function handleToggleCallMute() {
+    if (!activeCall || !callStreamRef.current) {
+      return;
+    }
+
+    const nextMuted = !activeCall.muted;
+    for (const track of callStreamRef.current.getAudioTracks()) {
+      track.enabled = !nextMuted;
+    }
+
+    setActiveCall({
+      ...activeCall,
+      muted: nextMuted
+    });
+  }
+
+  function handleEndCall() {
+    callStreamRef.current?.getTracks().forEach((track) => track.stop());
+    callStreamRef.current = null;
+    setActiveCall(null);
+  }
+
+  function handleMessageContextMenu(event: ReactMouseEvent<HTMLElement>, message: ChatMessage) {
+    event.preventDefault();
+    setSelectedMessageId(message.id);
+    setMessageContextMenu({
+      messageId: message.id,
+      x: event.clientX,
+      y: event.clientY
+    });
   }
 
   function handleEmojiSelect(emoji: SystemEmoji) {
@@ -854,6 +1392,11 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
   async function handleVoiceToggle() {
     if (!selectedDialog) {
+      return;
+    }
+
+    if (activeCall) {
+      setUiHint("Сначала завершите активный звонок");
       return;
     }
 
@@ -937,6 +1480,11 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
   async function handleVideoNoteToggle() {
     if (!selectedDialog) {
+      return;
+    }
+
+    if (activeCall) {
+      setUiHint("Сначала завершите активный звонок");
       return;
     }
 
@@ -1027,10 +1575,6 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       setVideoStartedAt(null);
       setUiHint("Не удалось включить камеру/микрофон");
     }
-  }
-
-  function handleChatAction(action: string) {
-    setUiHint(action);
   }
 
   function openProfileModal(section: ProfileModalSection) {
@@ -1169,37 +1713,81 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     return avatarInitials;
   }
 
+  function renderHighlightedText(value: string): ReactNode {
+    if (!normalizedChatSearchQuery) {
+      return value;
+    }
+
+    const source = value ?? "";
+    if (!source) {
+      return source;
+    }
+
+    const regex = new RegExp(`(${escapeRegExp(normalizedChatSearchQuery)})`, "ig");
+    const parts = source.split(regex);
+
+    return parts.map((part, index) =>
+      part.toLowerCase() === normalizedChatSearchQuery ? (
+        <mark key={`${part}-${index}`} className="message-search-highlight">
+          {part}
+        </mark>
+      ) : (
+        <span key={`${part}-${index}`}>{part}</span>
+      )
+    );
+  }
+
   function renderMessageBody(message: ChatMessage) {
+    const replyBlock = message.replyTo ? (
+      <div className="message-reply-chip">
+        <strong>{renderHighlightedText(message.replyTo.author)}</strong>
+        <span>{renderHighlightedText(message.replyTo.text)}</span>
+      </div>
+    ) : null;
+
     if (message.kind === "text") {
-      return <p>{message.text}</p>;
+      return (
+        <>
+          {replyBlock}
+          <p>{renderHighlightedText(message.text)}</p>
+        </>
+      );
     }
 
     if (message.kind === "file") {
       return (
-        <div className="message-chip file">
-          <strong>📎 {message.fileName}</strong>
-          <span>{formatBytes(message.fileSize)}</span>
-        </div>
+        <>
+          {replyBlock}
+          <div className="message-chip file">
+            <strong>📎 {renderHighlightedText(message.fileName ?? "вложение")}</strong>
+            <span>{formatBytes(message.fileSize)}</span>
+          </div>
+        </>
       );
     }
 
     if (message.kind === "voice") {
       return (
-        <div className="message-chip voice">
-          <strong>🎙️ Голосовое сообщение</strong>
-          <span>{formatDuration(message.durationSec)}</span>
-          {message.mediaUrl ? (
-            <audio controls preload="metadata" src={message.mediaUrl} className="voice-player" />
-          ) : null}
-        </div>
+        <>
+          {replyBlock}
+          <div className="message-chip voice">
+            <strong>🎙️ Голосовое сообщение</strong>
+            <span>{formatDuration(message.durationSec)}</span>
+            {message.mediaUrl ? (
+              <audio controls preload="metadata" src={message.mediaUrl} className="voice-player" />
+            ) : null}
+          </div>
+        </>
       );
     }
 
     return (
-      <div className="message-chip video-note">
-        <strong>⭕ Кружок</strong>
-        <span>{formatDuration(message.durationSec)}</span>
-        {message.mediaUrl ? (
+      <>
+        {replyBlock}
+        <div className="message-chip video-note">
+          <strong>⭕ Кружок</strong>
+          <span>{formatDuration(message.durationSec)}</span>
+          {message.mediaUrl ? (
             <button
               type="button"
               className="video-note-thumb"
@@ -1212,22 +1800,24 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             >
               <video preload="metadata" src={message.mediaUrl} className="video-note-player" muted playsInline />
               <span className="video-note-play">▶</span>
-          </button>
-        ) : null}
-      </div>
+            </button>
+          ) : null}
+        </div>
+      </>
     );
   }
 
   const recordingNow = Date.now() + recordingTick;
   const liveVoiceDuration = Math.max(1, Math.floor((recordingNow - (voiceStartedAt ?? recordingNow)) / 1000));
   const liveVideoDuration = Math.max(1, Math.floor((recordingNow - (videoStartedAt ?? recordingNow)) / 1000));
+  const liveCallDuration = Math.max(1, Math.floor((recordingNow - (activeCall?.startedAt ?? recordingNow)) / 1000));
 
   return (
     <div className="messenger-layout">
       <section className="dialog-column">
         <div className="dialogs-head">
           <h2>Чаты</h2>
-          <button className="icon-button" type="button" onClick={() => handleChatAction("Новый чат")}>
+          <button className="icon-button" type="button" onClick={handleCreateChat} aria-label="Создать чат">
             +
           </button>
         </div>
@@ -1304,6 +1894,24 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
       <section className="chat-composite">
         <main className={`chat-column ${recordingVideoNote ? "recording-mode" : ""}`}>
+          {activeCall ? (
+            <div className="call-overlay" role="status" aria-live="polite">
+              <div className="call-card">
+                <p className="call-status">{activeCall.status === "connecting" ? "Подключение..." : "Звонок активен"}</p>
+                <h4>{activeCall.peerTitle}</h4>
+                <strong>{formatDuration(liveCallDuration)}</strong>
+                <div className="call-actions">
+                  <button type="button" className="theme-toggle" onClick={handleToggleCallMute}>
+                    {activeCall.muted ? "Включить микрофон" : "Выключить микрофон"}
+                  </button>
+                  <button type="button" className="danger-toggle" onClick={handleEndCall}>
+                    Завершить звонок
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
           {recordingVideoNote ? (
             <div className="circle-record-overlay" role="status" aria-live="polite">
               <div className="circle-record-card">
@@ -1345,29 +1953,33 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             </div>
 
             <div className="chat-head-actions">
+              {selectedDialog?.type === "group" ? (
+                <button
+                  type="button"
+                  className="danger-toggle"
+                  aria-label="Удалить группу"
+                  onClick={handleDeleteGroup}
+                >
+                  Удалить группу
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="icon-button"
                 aria-label="Звонок"
-                onClick={() => handleChatAction("Звонок")}
+                onClick={() => {
+                  void handleStartCall();
+                }}
               >
-                📞
-              </button>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Видео"
-                onClick={() => handleChatAction("Видеозвонок")}
-              >
-                🎥
+                <img src={phoneIcon} alt="" className="header-tool-icon" />
               </button>
               <button
                 type="button"
                 className="icon-button"
                 aria-label="Поиск"
-                onClick={() => handleChatAction("Поиск по чату")}
+                onClick={handleOpenChatSearch}
               >
-                🔎
+                <img src={searchIcon} alt="" className="header-tool-icon" />
               </button>
               <button
                 type="button"
@@ -1379,12 +1991,48 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             </div>
           </header>
 
+          {chatSearchOpen ? (
+            <div className="chat-search-panel">
+              <input
+                ref={chatSearchInputRef}
+                type="text"
+                value={chatSearchQuery}
+                onChange={(event) => setChatSearchQuery(event.target.value)}
+                placeholder="Поиск по сообщениям"
+              />
+              <span className="chat-search-counter">
+                {chatSearchMatches.length === 0
+                  ? "0"
+                  : `${chatSearchIndex + 1}/${chatSearchMatches.length}`}
+              </span>
+              <div className="chat-search-actions">
+                <button type="button" onClick={() => handleNextSearchResult(-1)} disabled={chatSearchMatches.length === 0}>
+                  ↑
+                </button>
+                <button type="button" onClick={() => handleNextSearchResult(1)} disabled={chatSearchMatches.length === 0}>
+                  ↓
+                </button>
+                <button type="button" onClick={handleOpenChatSearch}>
+                  ✕
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           {uiHint ? <div className="ui-hint">{uiHint}</div> : null}
 
           <div className="chat-stream" onWheel={handleChatWheel}>
             <div ref={messageListRef} className="message-list">
               {selectedMessages.map((message) => (
-                <article key={message.id} className={`message-bubble ${message.mine ? "mine" : ""}`}>
+                <article
+                  key={message.id}
+                  ref={(node) => {
+                    messageRefs.current[message.id] = node;
+                  }}
+                  className={`message-bubble ${message.mine ? "mine" : ""} ${selectedMessageId === message.id ? "selected" : ""} ${activeSearchMessageId === message.id ? "search-match-active" : ""}`}
+                  onContextMenu={(event) => handleMessageContextMenu(event, message)}
+                  onClick={() => setSelectedMessageId(message.id)}
+                >
                   {renderMessageBody(message)}
                   <footer>
                     <span>{message.author}</span>
@@ -1395,12 +2043,33 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             </div>
 
             <form className="composer" onSubmit={handleSend}>
+              {replyDraft || editingMessageId ? (
+                <div className="composer-context-bar">
+                  <div className="composer-context-copy">
+                    <strong>{editingMessageId ? "Редактирование" : `Ответ: ${replyDraft?.author ?? ""}`}</strong>
+                    <span>{editingMessageId ? "Изменяешь выбранное сообщение" : replyDraft?.text}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="composer-context-close"
+                    onClick={() => {
+                      setReplyDraft(null);
+                      setEditingMessageId(null);
+                      setSelectedMessageId(null);
+                      setDraft("");
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ) : null}
+
               <div className="compose-tools">
                 <button type="button" aria-label="Эмодзи" onClick={handleEmojiToggle}>
-                  🙂
+                  <img src={stickersIcon} alt="" className="tool-icon" />
                 </button>
                 <button type="button" aria-label="Файл" onClick={handleFileButtonClick}>
-                  📎
+                  <img src={paperclipIcon} alt="" className="tool-icon" />
                 </button>
                 <button
                   type="button"
@@ -1411,7 +2080,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                   }}
                   disabled={recordingVideoNote}
                 >
-                  {recordingVoice ? "⏹" : "🎙️"}
+                  {recordingVoice ? "⏹" : <img src={microphoneIcon} alt="" className="tool-icon" />}
                 </button>
                 <button
                   type="button"
@@ -1422,7 +2091,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                   }}
                   disabled={recordingVoice}
                 >
-                  {recordingVideoNote ? "⏹" : "⭕"}
+                  {recordingVideoNote ? "⏹" : <img src={circleCameraIcon} alt="" className="tool-icon" />}
                 </button>
               </div>
 
@@ -1438,14 +2107,14 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
                   onKeyDown={handleDraftKeyDown}
-                  placeholder="Сообщение..."
+                  placeholder={editingMessageId ? "Изменить сообщение..." : "Сообщение..."}
                   maxLength={1500}
                   rows={1}
                 />
               </div>
 
               <button className="send-button" type="submit" disabled={!draft.trim()}>
-                Отправить
+                {editingMessageId ? "Сохранить" : "Отправить"}
               </button>
 
               <input
@@ -1477,6 +2146,35 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 />
               </div>
               <p className="video-modal-duration">Кружок {formatDuration(openedVideoNote.durationSec)}</p>
+            </div>
+          ) : null}
+
+          {messageContextMenu && contextMenuMessage ? (
+            <div
+              className="message-context-menu"
+              style={{
+                left: Math.min(messageContextMenu.x, window.innerWidth - 244),
+                top: Math.min(messageContextMenu.y, window.innerHeight - 320)
+              }}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <button type="button" onClick={() => handleStartReply(contextMenuMessage)}>
+                Ответить
+              </button>
+              <button type="button" onClick={() => void handleCopyMessageText(contextMenuMessage)}>
+                Копировать текст
+              </button>
+              <button type="button" onClick={() => handleStartEdit(contextMenuMessage)}>
+                Изменить
+              </button>
+              <button type="button" onClick={() => handleOpenForward(contextMenuMessage)}>
+                Переслать
+              </button>
+              {contextMenuMessage.mine ? (
+                <button type="button" className="danger" onClick={() => handleDeleteMessage(contextMenuMessage.id)}>
+                  Удалить
+                </button>
+              ) : null}
             </div>
           ) : null}
         </main>
@@ -1707,6 +2405,46 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 </div>
               </>
             )}
+          </div>
+        </div>
+      ) : null}
+
+      {forwardDraft ? (
+        <div className="profile-modal-backdrop" onClick={() => setForwardDraft(null)}>
+          <div className="profile-modal-card forward-modal-card" onClick={(event) => event.stopPropagation()}>
+            <div className="profile-modal-head">
+              <h4 className="profile-view-title">Переслать сообщение</h4>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setForwardDraft(null)}
+                aria-label="Закрыть окно пересылки"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="forward-preview">
+              <strong>{forwardDraft.message.author}</strong>
+              <p>{getDialogSubtitleFromMessage(forwardDraft.message)}</p>
+            </div>
+
+            <div className="forward-targets">
+              {forwardTargets.map((dialog) => (
+                <button
+                  key={dialog.id}
+                  type="button"
+                  className="forward-target"
+                  onClick={() => handleForwardToDialog(dialog.id)}
+                >
+                  <span className="dialog-avatar">{renderDialogAvatar(dialog.initials, dialog.id)}</span>
+                  <span className="forward-target-copy">
+                    <strong>{dialog.title}</strong>
+                    <small>{dialog.type === "group" ? "Группа" : "Личные сообщения"}</small>
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       ) : null}
