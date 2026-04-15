@@ -1,6 +1,5 @@
 import {
   AuthResponse,
-  AvatarFramesShopState,
   DmMessage,
   DmMessagesPage,
   DmSearchResultPage,
@@ -36,7 +35,7 @@ function resolveLocalDevFallbackBase(): string {
   }
 
   const normalizedHost = host.includes(":") ? `[${host}]` : host;
-  return `${window.location.protocol}//${normalizedHost}:4000`;
+  return `${window.location.protocol}//${normalizedHost}:8080`;
 }
 
 const effectiveApiBase = configuredApiBase || resolveLocalDevFallbackBase();
@@ -740,27 +739,5 @@ export function getLinkPreview(token: string, url: string) {
   const encodedUrl = encodeURIComponent(url);
   return request<{ preview: LinkPreview | null }>(`/api/system/link-preview?url=${encodedUrl}`, {
     token
-  });
-}
-
-export function getAvatarFrameShop(token: string) {
-  return request<{ shop: AvatarFramesShopState }>("/api/shop/avatar-frames", { token });
-}
-
-export function purchaseAvatarFrame(token: string, frameKey: string) {
-  return request<{ shop: AvatarFramesShopState; user: User }>(
-    `/api/shop/avatar-frames/${encodeURIComponent(frameKey)}/purchase`,
-    {
-      method: "POST",
-      token
-    }
-  );
-}
-
-export function selectAvatarFrame(token: string, frameKey: string | null) {
-  return request<{ shop: AvatarFramesShopState; user: User }>("/api/shop/avatar-frames/selected", {
-    method: "PUT",
-    token,
-    body: { frameKey }
   });
 }

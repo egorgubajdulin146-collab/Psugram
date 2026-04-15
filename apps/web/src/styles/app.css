@@ -359,6 +359,8 @@
 
 .dialog-title-row strong {
   font-size: 1.02rem;
+  display: flex;
+  align-items: center;
 }
 
 .dialog-title-row time {
@@ -523,6 +525,8 @@
 .chat-head h3 {
   margin: 0;
   font-size: 1.12rem;
+  display: flex;
+  align-items: center;
 }
 
 .chat-head p {
@@ -1138,6 +1142,17 @@
   padding: 10px 12px;
 }
 
+.verification-note {
+  margin: -2px 0 4px;
+  color: var(--text-subtle);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.verification-note.verified {
+  color: var(--accent);
+}
+
 .handle-input-wrap {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -1337,6 +1352,8 @@
 .profile-main h4 {
   margin: 0;
   font-size: 1.7rem;
+  display: flex;
+  align-items: center;
 }
 
 .profile-main p {
@@ -1347,6 +1364,27 @@
 .profile-handle {
   font-weight: 600;
   color: var(--accent);
+}
+
+.name-with-badge {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.name-with-badge > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.verify-badge {
+  inline-size: 18px;
+  block-size: 18px;
+  object-fit: contain;
+  flex: 0 0 auto;
 }
 
 .avatar-image {

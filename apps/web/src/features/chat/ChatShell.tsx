@@ -7,6 +7,7 @@ import searchIcon from "../../assets/icons/search.png";
 import phoneIcon from "../../assets/icons/phone.png";
 import circleCameraIcon from "../../assets/icons/circle-camera.png";
 import stickersIcon from "../../assets/icons/stickers.png";
+import verifyBadgeIcon from "../../assets/icons/verify-badge.png";
 
 type Props = {
   token: string;
@@ -198,6 +199,15 @@ function buildDefaultHandle(displayName: string, userId: string): string {
 
   const suffix = userId.replace(/[^a-z0-9]/gi, "").slice(-6).toLowerCase() || "user";
   return `psu_${suffix}`;
+}
+
+function normalizeStudentTicket(value: string): string {
+  return value.toUpperCase().replace(/[^А-ЯA-Z0-9]/g, "");
+}
+
+function isVerifiedStudentTicket(value: string): boolean {
+  const normalized = normalizeStudentTicket(value);
+  return /^(ИКНТ|ФМИ|ФС|ФК|ИП)[1-9]\d{3,4}$/.test(normalized);
 }
 
 function buildIntroMessage(author: string, text: string): ChatMessage {
@@ -558,6 +568,9 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [profileModalDialogId, setProfileModalDialogId] = useState<string>(SELF_DIALOG_ID);
   const [profileDraftName, setProfileDraftName] = useState(user.displayName);
   const [profileDraftHandle, setProfileDraftHandle] = useState(buildDefaultHandle(user.displayName, user.id));
+  const [profileStudentTicket, setProfileStudentTicket] = useState("");
+  const [profileDraftStudentTicket, setProfileDraftStudentTicket] = useState("");
+  const [profileVerified, setProfileVerified] = useState(false);
   const [uiHint, setUiHint] = useState<string>("");
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const stored = localStorage.getItem(THEME_KEY);
@@ -658,16 +671,23 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         handle?: string;
         avatarUrl?: string | null;
         bannerUrl?: string | null;
+        studentTicket?: string;
+        verified?: boolean;
       };
 
       const nextHandle = normalizeHandle(parsed.handle ?? "");
+      const nextStudentTicket = normalizeStudentTicket(parsed.studentTicket ?? "");
       setProfileHandle(nextHandle || buildDefaultHandle(user.displayName, user.id));
       setProfileAvatarUrl(typeof parsed.avatarUrl === "string" ? parsed.avatarUrl : null);
       setProfileBannerUrl(typeof parsed.bannerUrl === "string" ? parsed.bannerUrl : null);
+      setProfileStudentTicket(nextStudentTicket);
+      setProfileVerified(Boolean(parsed.verified) || isVerifiedStudentTicket(nextStudentTicket));
     } catch {
       setProfileHandle(buildDefaultHandle(user.displayName, user.id));
       setProfileAvatarUrl(null);
       setProfileBannerUrl(null);
+      setProfileStudentTicket("");
+      setProfileVerified(false);
     }
   }, [profileKey, user.displayName, user.id]);
 
@@ -693,10 +713,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       JSON.stringify({
         handle: profileHandle,
         avatarUrl: profileAvatarUrl,
-        bannerUrl: profileBannerUrl
+        bannerUrl: profileBannerUrl,
+        studentTicket: profileStudentTicket,
+        verified: profileVerified
       })
     );
-  }, [profileAvatarUrl, profileBannerUrl, profileHandle, profileKey]);
+  }, [profileAvatarUrl, profileBannerUrl, profileHandle, profileKey, profileStudentTicket, profileVerified]);
 
   useEffect(() => {
     if (!uiHint) {
@@ -714,7 +736,8 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
     setProfileDraftName(user.displayName);
     setProfileDraftHandle(profileHandle);
-  }, [profileHandle, profileModalOpen, user.displayName]);
+    setProfileDraftStudentTicket(profileStudentTicket);
+  }, [profileHandle, profileModalOpen, profileStudentTicket, user.displayName]);
 
   useEffect(() => {
     if (!profileModalOpen) {
@@ -1580,6 +1603,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   function openProfileModal(section: ProfileModalSection) {
     setProfileDraftName(user.displayName);
     setProfileDraftHandle(profileHandle);
+    setProfileDraftStudentTicket(profileStudentTicket);
     setProfileModalDialogId(SELF_DIALOG_ID);
     setProfileModalSection(section);
     setProfileModalOpen(true);
@@ -1623,13 +1647,36 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       return;
     }
 
+    const nextStudentTicket = normalizeStudentTicket(profileDraftStudentTicket);
+    if (nextStudentTicket && !isVerifiedStudentTicket(nextStudentTicket)) {
+      setUiHint("Номер студенческого билета не подходит по формату");
+      return;
+    }
+
+    const nextVerified = isVerifiedStudentTicket(nextStudentTicket);
+
     onUserUpdate({
       ...user,
       displayName: nextDisplayName
     });
     setProfileHandle(nextHandle);
+    setProfileStudentTicket(nextStudentTicket);
+    setProfileVerified(nextVerified);
     setProfileModalOpen(false);
-    setUiHint(`Профиль обновлён: @${nextHandle}`);
+    setUiHint(nextVerified ? `Профиль подтверждён: @${nextHandle}` : `Профиль обновлён: @${nextHandle}`);
+  }
+
+  function renderVerifyBadge() {
+    return <img src={verifyBadgeIcon} alt="Подтверждённый профиль" className="verify-badge" />;
+  }
+
+  function renderNameWithBadge(name: string, verified: boolean) {
+    return (
+      <span className="name-with-badge">
+        <span>{name}</span>
+        {verified ? renderVerifyBadge() : null}
+      </span>
+    );
   }
 
   async function fileToDataUrl(file: File): Promise<string> {
@@ -1861,7 +1908,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               <span className="dialog-avatar">{renderDialogAvatar(item.initials, item.id)}</span>
               <span className="dialog-copy">
                 <span className="dialog-title-row">
-                  <strong>{item.title}</strong>
+                  <strong>{item.id === SELF_DIALOG_ID ? renderNameWithBadge(item.title, profileVerified) : item.title}</strong>
                   <time>{item.lastTime}</time>
                 </span>
                 <span className="dialog-subtitle-row">
@@ -1877,7 +1924,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           <button className="current-user-box" type="button" onClick={() => setSelectedDialogId(SELF_DIALOG_ID)}>
             <span className="dialog-avatar self">{renderDialogAvatar(initials(user.displayName), SELF_DIALOG_ID)}</span>
             <span>
-              <strong>{user.displayName}</strong>
+              <strong>{renderNameWithBadge(user.displayName, profileVerified)}</strong>
               <small>{maskPhone(user.login)}</small>
             </span>
           </button>
@@ -1942,7 +1989,11 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
           <header className="chat-head">
             <div>
-              <h3>{selectedDialog?.title ?? "Чат"}</h3>
+              <h3>
+                {selectedDialog?.id === SELF_DIALOG_ID
+                  ? renderNameWithBadge(selectedDialog?.title ?? "Чат", profileVerified)
+                  : selectedDialog?.title ?? "Чат"}
+              </h3>
               <p>
                 {selectedDialog?.id === SELF_DIALOG_ID
                   ? "Чат с собой"
@@ -2193,7 +2244,11 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               )}
             </div>
             <div className="profile-main">
-              <h4>{selectedDialog?.title ?? user.displayName}</h4>
+              <h4>
+                {selectedDialog?.id === SELF_DIALOG_ID
+                  ? renderNameWithBadge(selectedDialog?.title ?? user.displayName, profileVerified)
+                  : selectedDialog?.title ?? user.displayName}
+              </h4>
               <p className="profile-handle">@{selectedDialogHandle}</p>
               <p>
                 {selectedDialog?.id === SELF_DIALOG_ID
@@ -2207,6 +2262,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             <div className="status-panel">
               <span>Статус</span>
               <strong>был(а) в сети недавно</strong>
+              {selectedDialog?.id === SELF_DIALOG_ID ? (
+                <>
+                  <span>Верификация</span>
+                  <strong>{profileVerified ? "Профиль подтверждён" : "Профиль не подтверждён"}</strong>
+                </>
+              ) : null}
               <span>Чат</span>
               <strong>{selectedDialog?.id === SELF_DIALOG_ID ? "Избранное" : selectedDialog?.title ?? "Диалог"}</strong>
             </div>
@@ -2303,7 +2364,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                   </label>
 
                   <label>
-                    ID (как в Telegram)
+                    ID
                     <div className="handle-input-wrap">
                       <span>@</span>
                       <input
@@ -2316,6 +2377,24 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                       />
                     </div>
                   </label>
+
+                  <label>
+                    Номер студенческого билета
+                    <input
+                      type="text"
+                      value={profileDraftStudentTicket}
+                      onChange={(event) => setProfileDraftStudentTicket(normalizeStudentTicket(event.target.value))}
+                      placeholder="Введите номер"
+                      minLength={4}
+                      maxLength={9}
+                    />
+                  </label>
+
+                  <p className={`verification-note ${profileVerified ? "verified" : ""}`}>
+                    {profileVerified
+                      ? "Профиль подтверждён. Галочка уже активна."
+                      : "Номер используется только для подтверждения профиля."}
+                  </p>
 
                   <label>
                     Телефон
@@ -2373,7 +2452,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                     <input type="text" value={profileModalDialog?.title ?? "Пользователь"} readOnly />
                   </label>
                   <label>
-                    ID (как в Telegram)
+                    ID
                     <div className="handle-input-wrap">
                       <span>@</span>
                       <input

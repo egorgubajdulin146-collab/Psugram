@@ -226,19 +226,6 @@ export type E2eeUserDevice = {
   lastSeenAt: string;
 };
 
-export type ShopAvatarFrameItem = {
-  key: string;
-  name: string;
-  priceCoins: number;
-};
-
-export type AvatarFramesShopState = {
-  coinsBalance: number;
-  ownedAvatarFrameKeys: string[];
-  selectedAvatarFrameKey: string | null;
-  items: ShopAvatarFrameItem[];
-};
-
 export type ServerRole = "admin" | "member";
 export type ServerChannelType = "text" | "voice";
 
