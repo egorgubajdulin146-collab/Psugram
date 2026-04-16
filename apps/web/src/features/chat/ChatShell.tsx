@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, useEffect, useMemo, useRef, useState, WheelEvent } from "react";
+import { CSSProperties, ChangeEvent, FormEvent, KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, SyntheticEvent, useEffect, useMemo, useRef, useState, WheelEvent } from "react";
 import { EmojiPicker } from "../emoji/EmojiPicker";
 import { SystemEmoji, User } from "../../types";
 import microphoneIcon from "../../assets/icons/microphone.png";
@@ -18,9 +18,10 @@ type Props = {
 
 type ThemeMode = "dark" | "light";
 type DialogType = "private" | "group";
-type MessageKind = "text" | "file" | "voice" | "video_note";
+type MessageKind = "text" | "file" | "voice" | "video_note" | "sticker";
 type ProfileModalSection = "profile" | "settings";
 type OpenedVideoNote = {
+  id: string;
   url: string;
   durationSec: number | null;
 };
@@ -62,6 +63,14 @@ type ChatMessage = {
   mediaUrl: string | null;
   mimeType: string | null;
   replyTo?: MessageReplyDraft | null;
+  pinned?: boolean;
+  reactions?: MessageReaction[];
+};
+
+type MessageReaction = {
+  emoji: string;
+  count: number;
+  reactedByMe: boolean;
 };
 
 type FolderItem = {
@@ -112,6 +121,17 @@ const EMOJI_SET: SystemEmoji[] = [
   { key: "book", symbol: "📚", title: "Учёба" }
 ];
 
+const STICKER_SET: SystemEmoji[] = [
+  { key: "sticker-heart", symbol: "💖", title: "Сердечко" },
+  { key: "sticker-sparkles", symbol: "✨", title: "Искры" },
+  { key: "sticker-cat", symbol: "😺", title: "Кот" },
+  { key: "sticker-party", symbol: "🥳", title: "Праздник" },
+  { key: "sticker-coffee", symbol: "☕", title: "Кофе" },
+  { key: "sticker-star", symbol: "🌟", title: "Звезда" }
+];
+
+const QUICK_REACTIONS = ["😢", "🤬", "👏", "❤️", "👍", "👎", "🔥"];
+
 function initials(value: string): string {
   const parts = value
     .trim()
@@ -150,6 +170,23 @@ function formatDuration(valueSec: number | null): string {
   return `${mm}:${ss}`;
 }
 
+function formatPlaybackTime(valueSec: number | null): string {
+  const sec = Math.max(0, Math.floor(valueSec ?? 0));
+  const mm = Math.floor(sec / 60)
+    .toString()
+    .padStart(2, "0");
+  const ss = (sec % 60).toString().padStart(2, "0");
+  return `${mm}:${ss}`;
+}
+
+function clampProgress(value: number): number {
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
+
+  return Math.min(1, Math.max(0, value));
+}
+
 function formatBytes(value: number | null): string {
   const size = value ?? 0;
   if (size < 1024) {
@@ -161,9 +198,21 @@ function formatBytes(value: number | null): string {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function isBrowserPreviewMimeType(value: string | null): boolean {
+  if (!value) {
+    return false;
+  }
+
+  return value.startsWith("image/") || value.startsWith("text/") || value === "application/pdf";
+}
+
 function getDialogSubtitleFromMessage(message: ChatMessage): string {
   if (message.kind === "text") {
     return message.text || "Текстовое сообщение";
+  }
+
+  if (message.kind === "sticker") {
+    return `Стикер ${message.text || ""}`.trim();
   }
 
   if (message.kind === "file") {
@@ -439,6 +488,16 @@ function normalizeFolders(stored: FolderItem[] | null | undefined): FolderItem[]
 }
 
 function normalizeMessage(message: ChatMessage): ChatMessage {
+  const reactions = Array.isArray(message.reactions)
+    ? message.reactions
+        .filter((reaction) => reaction && typeof reaction.emoji === "string")
+        .map((reaction) => ({
+          emoji: reaction.emoji,
+          count: Math.max(1, Number(reaction.count) || 1),
+          reactedByMe: Boolean(reaction.reactedByMe)
+        }))
+    : [];
+
   return {
     ...message,
     durationSec: message.durationSec ?? null,
@@ -449,7 +508,9 @@ function normalizeMessage(message: ChatMessage): ChatMessage {
         ? null
         : (message.mediaUrl ?? null),
     mimeType: message.mimeType ?? null,
-    replyTo: message.replyTo ?? null
+    replyTo: message.replyTo ?? null,
+    pinned: Boolean(message.pinned),
+    reactions
   };
 }
 
@@ -554,11 +615,18 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [recordingTick, setRecordingTick] = useState(0);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [openedVideoNote, setOpenedVideoNote] = useState<OpenedVideoNote | null>(null);
+  const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
+  const [voiceProgress, setVoiceProgress] = useState<Record<string, number>>({});
+  const [voiceDurations, setVoiceDurations] = useState<Record<string, number>>({});
+  const [playingVideoNoteId, setPlayingVideoNoteId] = useState<string | null>(null);
+  const [videoNoteProgress, setVideoNoteProgress] = useState<Record<string, number>>({});
+  const [videoNoteDurations, setVideoNoteDurations] = useState<Record<string, number>>({});
   const [forwardDraft, setForwardDraft] = useState<ForwardDraft | null>(null);
   const [replyDraft, setReplyDraft] = useState<MessageReplyDraft | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
   const [messageContextMenu, setMessageContextMenu] = useState<MessageContextMenuState | null>(null);
+  const [pinnedViewOpen, setPinnedViewOpen] = useState(false);
   const [activeCall, setActiveCall] = useState<ActiveCallState | null>(null);
   const [profileHandle, setProfileHandle] = useState(() => buildDefaultHandle(user.displayName, user.id));
   const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null);
@@ -607,6 +675,8 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     () => selectedMessages.find((message) => message.id === messageContextMenu?.messageId) ?? null,
     [messageContextMenu?.messageId, selectedMessages]
   );
+  const pinnedMessages = useMemo(() => selectedMessages.filter((message) => message.pinned), [selectedMessages]);
+  const activePinnedMessage = pinnedMessages[pinnedMessages.length - 1] ?? null;
   const normalizedChatSearchQuery = chatSearchQuery.trim().toLowerCase();
   const chatSearchMatches = useMemo(() => {
     if (!normalizedChatSearchQuery) {
@@ -837,6 +907,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     setChatSearchOpen(false);
     setChatSearchQuery("");
     setChatSearchIndex(0);
+    setPinnedViewOpen(false);
   }, [selectedDialogId]);
 
   useEffect(() => {
@@ -888,6 +959,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
     chatSearchInputRef.current?.focus();
   }, [chatSearchOpen]);
+
+  useEffect(() => {
+    if (pinnedMessages.length === 0) {
+      setPinnedViewOpen(false);
+    }
+  }, [pinnedMessages.length]);
 
   useEffect(() => {
     setChatSearchIndex(0);
@@ -1083,6 +1160,23 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     };
   }
 
+  function buildStickerMessage(sticker: SystemEmoji, replyTo: MessageReplyDraft | null = null): ChatMessage {
+    return {
+      id: `m-${Date.now()}`,
+      author: user.displayName,
+      mine: true,
+      kind: "sticker",
+      text: sticker.symbol,
+      time: nowTime(),
+      durationSec: null,
+      fileName: sticker.title,
+      fileSize: null,
+      mediaUrl: null,
+      mimeType: null,
+      replyTo
+    };
+  }
+
   function cloneMessageForForward(message: ChatMessage): ChatMessage {
     return {
       ...message,
@@ -1174,6 +1268,105 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     setDraft(message.text);
     setMessageContextMenu(null);
     draftInputRef.current?.focus();
+  }
+
+  function revealMessage(messageId: string) {
+    setPinnedViewOpen(false);
+    setSelectedMessageId(messageId);
+
+    window.setTimeout(() => {
+      const node = messageRefs.current[messageId];
+      if (!node) {
+        return;
+      }
+
+      node.scrollIntoView({
+        block: "center",
+        behavior: "smooth"
+      });
+    }, 0);
+  }
+
+  function handleTogglePin(message: ChatMessage) {
+    if (!selectedDialog) {
+      return;
+    }
+
+    const nextPinned = !message.pinned;
+    setDialogs((prev) =>
+      prev.map((dialog) => {
+        if (dialog.id !== selectedDialog.id) {
+          return dialog;
+        }
+
+        return {
+          ...dialog,
+          messages: dialog.messages.map((item) =>
+            item.id === message.id
+              ? {
+                  ...item,
+                  pinned: nextPinned
+                }
+              : item
+          )
+        };
+      })
+    );
+    setSelectedMessageId(message.id);
+    setMessageContextMenu(null);
+    setUiHint(nextPinned ? "Сообщение закреплено" : "Сообщение откреплено");
+  }
+
+  function handleToggleReaction(messageId: string, emoji: string) {
+    if (!selectedDialog) {
+      return;
+    }
+
+    setDialogs((prev) =>
+      prev.map((dialog) => {
+        if (dialog.id !== selectedDialog.id) {
+          return dialog;
+        }
+
+        return {
+          ...dialog,
+          messages: dialog.messages.map((message) => {
+            if (message.id !== messageId) {
+              return message;
+            }
+
+            const reactions = [...(message.reactions ?? [])];
+            const existingIndex = reactions.findIndex((reaction) => reaction.emoji === emoji);
+
+            if (existingIndex === -1) {
+              reactions.push({ emoji, count: 1, reactedByMe: true });
+              return { ...message, reactions };
+            }
+
+            const existing = reactions[existingIndex];
+            if (existing.reactedByMe) {
+              const nextCount = existing.count - 1;
+              if (nextCount <= 0) {
+                reactions.splice(existingIndex, 1);
+              } else {
+                reactions[existingIndex] = { ...existing, count: nextCount, reactedByMe: false };
+              }
+              return { ...message, reactions };
+            }
+
+            reactions[existingIndex] = {
+              ...existing,
+              count: existing.count + 1,
+              reactedByMe: true
+            };
+            return { ...message, reactions };
+          })
+        };
+      })
+    );
+
+    setSelectedMessageId(messageId);
+    setMessageContextMenu(null);
   }
 
   async function handleCopyMessageText(message: ChatMessage) {
@@ -1383,6 +1576,139 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     draftInputRef.current?.focus();
   }
 
+  function handleStickerSelect(sticker: SystemEmoji) {
+    if (!selectedDialog) {
+      return;
+    }
+
+    appendMessage(selectedDialog.id, buildStickerMessage(sticker, replyDraft), `Стикер ${sticker.symbol}`);
+    setShowEmojiPicker(false);
+    setReplyDraft(null);
+    setSelectedMessageId(null);
+  }
+
+  function getAudioProgress(audio: HTMLAudioElement, fallbackDurationSec: number | null): number {
+    const duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (fallbackDurationSec ?? 0);
+    if (duration <= 0) {
+      return 0;
+    }
+
+    return clampProgress(audio.currentTime / duration);
+  }
+
+  function getVideoProgress(video: HTMLVideoElement, fallbackDurationSec: number | null): number {
+    const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : (fallbackDurationSec ?? 0);
+    if (duration <= 0) {
+      return 0;
+    }
+
+    return clampProgress(video.currentTime / duration);
+  }
+
+  function setVoiceProgressValue(messageId: string, progress: number) {
+    setVoiceProgress((prev) => ({
+      ...prev,
+      [messageId]: clampProgress(progress)
+    }));
+  }
+
+  function setVideoNoteProgressValue(messageId: string, progress: number) {
+    setVideoNoteProgress((prev) => ({
+      ...prev,
+      [messageId]: clampProgress(progress)
+    }));
+  }
+
+  function handleVoiceLoadedMetadata(messageId: string, event: SyntheticEvent<HTMLAudioElement>) {
+    const duration = event.currentTarget.duration;
+    if (!Number.isFinite(duration) || duration <= 0) {
+      return;
+    }
+
+    setVoiceDurations((prev) => ({
+      ...prev,
+      [messageId]: duration
+    }));
+  }
+
+  function handleVoiceTimeUpdate(messageId: string, fallbackDurationSec: number | null, event: SyntheticEvent<HTMLAudioElement>) {
+    setVoiceProgressValue(messageId, getAudioProgress(event.currentTarget, fallbackDurationSec));
+  }
+
+  function handleVoiceEnded(messageId: string) {
+    setPlayingVoiceId(null);
+    setVoiceProgressValue(messageId, 1);
+  }
+
+  function handleVideoNoteLoadedMetadata(messageId: string, event: SyntheticEvent<HTMLVideoElement>) {
+    const duration = event.currentTarget.duration;
+    if (!Number.isFinite(duration) || duration <= 0) {
+      return;
+    }
+
+    setVideoNoteDurations((prev) => ({
+      ...prev,
+      [messageId]: duration
+    }));
+  }
+
+  function handleVideoNoteTimeUpdate(messageId: string, fallbackDurationSec: number | null, event: SyntheticEvent<HTMLVideoElement>) {
+    setVideoNoteProgressValue(messageId, getVideoProgress(event.currentTarget, fallbackDurationSec));
+  }
+
+  function handleVideoNoteEnded(messageId: string) {
+    setPlayingVideoNoteId(null);
+    setVideoNoteProgressValue(messageId, 1);
+  }
+
+  function handleInlineMediaToggle(messageId: string, fallbackDurationSec: number | null, event: ReactMouseEvent<HTMLButtonElement>) {
+    event.stopPropagation();
+
+    const card = event.currentTarget.closest(".voice-note-card");
+    const audio = card?.querySelector<HTMLAudioElement>("audio");
+    if (!audio) {
+      return;
+    }
+
+    if (audio.paused) {
+      document.querySelectorAll<HTMLAudioElement>(".voice-player-hidden").forEach((item) => {
+        if (item !== audio) {
+          item.pause();
+        }
+      });
+      if (audio.ended) {
+        audio.currentTime = 0;
+      }
+      setVoiceProgressValue(messageId, getAudioProgress(audio, fallbackDurationSec));
+      setPlayingVoiceId(messageId);
+      void audio.play();
+      return;
+    }
+
+    audio.pause();
+    setPlayingVoiceId(null);
+    setVoiceProgressValue(messageId, getAudioProgress(audio, fallbackDurationSec));
+  }
+
+  function handleOpenVideoNote(message: ChatMessage, event: ReactMouseEvent<HTMLButtonElement>) {
+    event.stopPropagation();
+
+    document.querySelectorAll<HTMLVideoElement>(".video-note-player").forEach((item) => {
+      item.pause();
+    });
+    setPlayingVideoNoteId(null);
+
+    if (!message.mediaUrl) {
+      return;
+    }
+
+    setOpenedVideoNote({
+      id: message.id,
+      url: message.mediaUrl,
+      durationSec: videoNoteDurations[message.id] ?? message.durationSec
+    });
+  }
+
   function handleFileButtonClick() {
     fileInputRef.current?.click();
   }
@@ -1405,7 +1731,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       durationSec: null,
       fileName: file.name,
       fileSize: file.size,
-      mediaUrl: null,
+      mediaUrl: URL.createObjectURL(file),
       mimeType: file.type || null
     };
 
@@ -1805,52 +2131,177 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       return (
         <>
           {replyBlock}
-          <div className="message-chip file">
-            <strong>📎 {renderHighlightedText(message.fileName ?? "вложение")}</strong>
-            <span>{formatBytes(message.fileSize)}</span>
-          </div>
+          {message.mediaUrl && message.mimeType?.startsWith("image/") ? (
+            <img src={message.mediaUrl} alt={message.fileName ?? "Фото"} className="attached-image-preview" />
+          ) : null}
+          <a
+            className="telegram-file-card"
+            href={message.mediaUrl ?? undefined}
+            target="_blank"
+            rel="noreferrer"
+            download={isBrowserPreviewMimeType(message.mimeType) ? undefined : (message.fileName ?? "download")}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <span className="telegram-file-icon" aria-hidden="true">
+              <span />
+            </span>
+            <span className="telegram-file-copy">
+              <strong>{renderHighlightedText(message.fileName ?? "вложение")}</strong>
+              <small>{formatBytes(message.fileSize)}</small>
+            </span>
+          </a>
         </>
       );
     }
 
     if (message.kind === "voice") {
+      const fallbackDurationSec = voiceDurations[message.id] ?? message.durationSec;
+      const progress = voiceProgress[message.id] ?? 1;
+      const progressPercent = `${Math.round(clampProgress(progress) * 100)}%`;
+      const isPlaying = playingVoiceId === message.id;
+      const renderVoiceWaveBars = (prefix: string) => Array.from({ length: 42 }).map((_, index) => (
+        <span
+          key={`${prefix}-${index}`}
+          style={{
+            height: `${8 + ((message.id.charCodeAt(index % message.id.length) + index * 5) % 25)}px`
+          }}
+        />
+      ));
+
       return (
         <>
           {replyBlock}
-          <div className="message-chip voice">
-            <strong>🎙️ Голосовое сообщение</strong>
-            <span>{formatDuration(message.durationSec)}</span>
+          <div className="voice-note-card">
+            <button
+              type="button"
+              className="voice-play-button"
+              onClick={(event) => handleInlineMediaToggle(message.id, fallbackDurationSec, event)}
+              aria-label={isPlaying ? "Поставить голосовое на паузу" : "Воспроизвести голосовое"}
+            >
+              {isPlaying ? "❚❚" : "▶"}
+            </button>
+            <span className="voice-note-main">
+              <span
+                className="voice-waveform"
+                style={{ "--voice-progress": progressPercent } as CSSProperties}
+                aria-hidden="true"
+              >
+                <span className="voice-wave-layer voice-wave-base">{renderVoiceWaveBars("base")}</span>
+                <span className="voice-wave-layer voice-wave-fill">{renderVoiceWaveBars("fill")}</span>
+              </span>
+              <small>{formatDuration(fallbackDurationSec)}</small>
+            </span>
             {message.mediaUrl ? (
-              <audio controls preload="metadata" src={message.mediaUrl} className="voice-player" />
+              <audio
+                preload="metadata"
+                src={message.mediaUrl}
+                className="voice-player-hidden"
+                onLoadedMetadata={(event) => handleVoiceLoadedMetadata(message.id, event)}
+                onTimeUpdate={(event) => handleVoiceTimeUpdate(message.id, fallbackDurationSec, event)}
+                onEnded={() => handleVoiceEnded(message.id)}
+                onPause={(event) => {
+                  if (!event.currentTarget.ended) {
+                    setPlayingVoiceId((current) => (current === message.id ? null : current));
+                  }
+                }}
+                onPlay={(event) => {
+                  setPlayingVoiceId(message.id);
+                  setVoiceProgressValue(message.id, getAudioProgress(event.currentTarget, fallbackDurationSec));
+                }}
+              />
             ) : null}
           </div>
         </>
       );
     }
 
+    if (message.kind === "sticker") {
+      return (
+        <>
+          {replyBlock}
+          <div className="sticker-message" title={message.fileName ?? "Стикер"}>
+            {message.text}
+          </div>
+        </>
+      );
+    }
+
+    const videoFallbackDurationSec = videoNoteDurations[message.id] ?? message.durationSec;
+    const videoProgressValue = videoNoteProgress[message.id] ?? 0;
+    const videoDurationSec = Math.max(0, videoFallbackDurationSec ?? 0);
+    const isVideoNotePlaying = playingVideoNoteId === message.id;
+    const videoElapsedSec =
+      videoProgressValue > 0
+        ? Math.min(videoDurationSec, videoDurationSec * clampProgress(videoProgressValue))
+        : isVideoNotePlaying
+          ? 0
+          : videoDurationSec;
+    const videoProgressPercent = `${Math.round(clampProgress(videoProgressValue) * 100)}%`;
+
     return (
       <>
         {replyBlock}
         <div className="message-chip video-note">
-          <strong>⭕ Кружок</strong>
-          <span>{formatDuration(message.durationSec)}</span>
           {message.mediaUrl ? (
             <button
               type="button"
               className="video-note-thumb"
-              onClick={() =>
-                setOpenedVideoNote({
-                  url: message.mediaUrl as string,
-                  durationSec: message.durationSec
-                })
-              }
+              style={{ "--video-note-progress": videoProgressPercent } as CSSProperties}
+              aria-label="Открыть кружок"
+              onClick={(event) => handleOpenVideoNote(message, event)}
             >
-              <video preload="metadata" src={message.mediaUrl} className="video-note-player" muted playsInline />
-              <span className="video-note-play">▶</span>
+              <video
+                preload="metadata"
+                src={message.mediaUrl}
+                className="video-note-player"
+                playsInline
+                onLoadedMetadata={(event) => handleVideoNoteLoadedMetadata(message.id, event)}
+                onTimeUpdate={(event) => handleVideoNoteTimeUpdate(message.id, videoFallbackDurationSec, event)}
+                onEnded={() => handleVideoNoteEnded(message.id)}
+                onPause={(event) => {
+                  if (!event.currentTarget.ended) {
+                    setPlayingVideoNoteId((current) => (current === message.id ? null : current));
+                  }
+                }}
+                onPlay={(event) => {
+                  setPlayingVideoNoteId(message.id);
+                  setVideoNoteProgressValue(message.id, getVideoProgress(event.currentTarget, videoFallbackDurationSec));
+                }}
+              />
+              <span className="video-note-play">{isVideoNotePlaying ? "❚❚" : "▶"}</span>
+              <span className="video-note-duration">{formatPlaybackTime(videoElapsedSec)}</span>
             </button>
-          ) : null}
+          ) : (
+            <span className="video-note-placeholder">{formatDuration(message.durationSec)}</span>
+          )}
         </div>
       </>
+    );
+  }
+
+  function renderMessageReactions(message: ChatMessage) {
+    if (!message.reactions?.length) {
+      return null;
+    }
+
+    return (
+      <div className="message-reactions">
+        {message.reactions.map((reaction) => (
+          <button
+            key={reaction.emoji}
+            type="button"
+            className={reaction.reactedByMe ? "active" : ""}
+            onClick={(event) => {
+              event.stopPropagation();
+              handleToggleReaction(message.id, reaction.emoji);
+            }}
+            aria-label={`Реакция ${reaction.emoji}`}
+          >
+            <span>{reaction.emoji}</span>
+            <small>{reaction.count}</small>
+          </button>
+        ))}
+      </div>
     );
   }
 
@@ -1858,6 +2309,13 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const liveVoiceDuration = Math.max(1, Math.floor((recordingNow - (voiceStartedAt ?? recordingNow)) / 1000));
   const liveVideoDuration = Math.max(1, Math.floor((recordingNow - (videoStartedAt ?? recordingNow)) / 1000));
   const liveCallDuration = Math.max(1, Math.floor((recordingNow - (activeCall?.startedAt ?? recordingNow)) / 1000));
+  const openedVideoNoteProgress = openedVideoNote ? clampProgress(videoNoteProgress[openedVideoNote.id] ?? 0) : 0;
+  const openedVideoNoteDuration = openedVideoNote
+    ? Math.max(0, videoNoteDurations[openedVideoNote.id] ?? openedVideoNote.durationSec ?? 0)
+    : 0;
+  const openedVideoNoteElapsed =
+    openedVideoNoteDuration > 0 ? Math.min(openedVideoNoteDuration, openedVideoNoteDuration * openedVideoNoteProgress) : 0;
+  const openedVideoNoteProgressPercent = `${Math.round(openedVideoNoteProgress * 100)}%`;
 
   return (
     <div className="messenger-layout">
@@ -2034,6 +2492,21 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               </button>
               <button
                 type="button"
+                className={`icon-button pinned-list-toggle ${pinnedViewOpen ? "active" : ""}`}
+                aria-label="Закреплённые сообщения"
+                onClick={() => setPinnedViewOpen((prev) => !prev)}
+                disabled={pinnedMessages.length === 0}
+                title="Закреплённые сообщения"
+              >
+                <span className="hamburger-lines" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+                <span aria-hidden="true">📌</span>
+              </button>
+              <button
+                type="button"
                 className="theme-toggle"
                 onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
               >
@@ -2072,25 +2545,68 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
           {uiHint ? <div className="ui-hint">{uiHint}</div> : null}
 
+          {activePinnedMessage && !pinnedViewOpen ? (
+            <button type="button" className="pinned-strip" onClick={() => revealMessage(activePinnedMessage.id)}>
+              <span className="pinned-strip-line" aria-hidden="true" />
+              <span className="pinned-strip-copy">
+                <strong>Закреплённое сообщение</strong>
+                <small>{getDialogSubtitleFromMessage(activePinnedMessage)}</small>
+              </span>
+              <span className="pinned-strip-count">{pinnedMessages.length}</span>
+            </button>
+          ) : null}
+
           <div className="chat-stream" onWheel={handleChatWheel}>
             <div ref={messageListRef} className="message-list">
-              {selectedMessages.map((message) => (
-                <article
-                  key={message.id}
-                  ref={(node) => {
-                    messageRefs.current[message.id] = node;
-                  }}
-                  className={`message-bubble ${message.mine ? "mine" : ""} ${selectedMessageId === message.id ? "selected" : ""} ${activeSearchMessageId === message.id ? "search-match-active" : ""}`}
-                  onContextMenu={(event) => handleMessageContextMenu(event, message)}
-                  onClick={() => setSelectedMessageId(message.id)}
-                >
-                  {renderMessageBody(message)}
-                  <footer>
-                    <span>{message.author}</span>
-                    <time>{message.time}</time>
-                  </footer>
-                </article>
-              ))}
+              {pinnedViewOpen ? (
+                <div className="pinned-message-view">
+                  <div className="pinned-view-head">
+                    <div>
+                      <strong>Закреплённые</strong>
+                      <span>{pinnedMessages.length} сообщений</span>
+                    </div>
+                    <button type="button" onClick={() => setPinnedViewOpen(false)}>
+                      К чату
+                    </button>
+                  </div>
+
+                  {pinnedMessages.map((message) => (
+                    <article
+                      key={message.id}
+                      className={`message-bubble pinned-preview ${message.mine ? "mine" : ""} ${selectedMessageId === message.id ? "selected" : ""} ${message.kind === "video_note" ? "video-note-message" : ""} ${message.kind === "sticker" ? "sticker-bubble" : ""}`}
+                      onClick={() => revealMessage(message.id)}
+                      onContextMenu={(event) => handleMessageContextMenu(event, message)}
+                    >
+                      <div className="pinned-preview-meta">
+                        <span>📌 {message.author}</span>
+                        <time>{message.time}</time>
+                      </div>
+                      {renderMessageBody(message)}
+                      {renderMessageReactions(message)}
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                selectedMessages.map((message) => (
+                  <article
+                    key={message.id}
+                    ref={(node) => {
+                      messageRefs.current[message.id] = node;
+                    }}
+                    className={`message-bubble ${message.mine ? "mine" : ""} ${selectedMessageId === message.id ? "selected" : ""} ${activeSearchMessageId === message.id ? "search-match-active" : ""} ${message.pinned ? "pinned" : ""} ${message.kind === "video_note" ? "video-note-message" : ""} ${message.kind === "sticker" ? "sticker-bubble" : ""}`}
+                    onContextMenu={(event) => handleMessageContextMenu(event, message)}
+                    onClick={() => setSelectedMessageId(message.id)}
+                  >
+                    {message.pinned ? <span className="message-pin-mark" title="Закреплено">📌</span> : null}
+                    {renderMessageBody(message)}
+                    {renderMessageReactions(message)}
+                    <footer>
+                      <time>{message.time}</time>
+                      {message.mine ? <span className="message-status">✓✓</span> : null}
+                    </footer>
+                  </article>
+                ))
+              )}
             </div>
 
             <form className="composer" onSubmit={handleSend}>
@@ -2149,7 +2665,22 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               <div className="composer-field" ref={composerFieldRef}>
                 {showEmojiPicker ? (
                   <div className="emoji-picker-popover">
+                    <p className="emoji-section-title">Эмодзи</p>
                     <EmojiPicker emojis={EMOJI_SET} onSelect={handleEmojiSelect} />
+                    <p className="emoji-section-title">Стикеры</p>
+                    <div className="sticker-grid">
+                      {STICKER_SET.map((sticker) => (
+                        <button
+                          key={sticker.key}
+                          type="button"
+                          className="sticker-button"
+                          title={sticker.title}
+                          onClick={() => handleStickerSelect(sticker)}
+                        >
+                          {sticker.symbol}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 ) : null}
 
@@ -2187,16 +2718,33 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
           {openedVideoNote ? (
             <div className="video-modal-backdrop" onClick={() => setOpenedVideoNote(null)}>
-              <div className="video-modal-circle-wrap" onClick={(event) => event.stopPropagation()}>
+              <div
+                className="video-modal-circle-wrap"
+                style={{ "--video-note-progress": openedVideoNoteProgressPercent } as CSSProperties}
+                onClick={(event) => event.stopPropagation()}
+              >
                 <video
                   autoPlay
-                  loop
                   playsInline
                   src={openedVideoNote.url}
                   className="video-modal-player video-modal-player-circle"
+                  onLoadedMetadata={(event) => handleVideoNoteLoadedMetadata(openedVideoNote.id, event)}
+                  onTimeUpdate={(event) => handleVideoNoteTimeUpdate(openedVideoNote.id, openedVideoNote.durationSec, event)}
+                  onEnded={() => handleVideoNoteEnded(openedVideoNote.id)}
+                  onPause={(event) => {
+                    if (!event.currentTarget.ended) {
+                      setPlayingVideoNoteId((current) => (current === openedVideoNote.id ? null : current));
+                    }
+                  }}
+                  onPlay={(event) => {
+                    setPlayingVideoNoteId(openedVideoNote.id);
+                    setVideoNoteProgressValue(openedVideoNote.id, getVideoProgress(event.currentTarget, openedVideoNote.durationSec));
+                  }}
                 />
               </div>
-              <p className="video-modal-duration">Кружок {formatDuration(openedVideoNote.durationSec)}</p>
+              <p className="video-modal-duration">
+                {formatPlaybackTime(openedVideoNoteElapsed)} / {formatPlaybackTime(openedVideoNoteDuration || openedVideoNote.durationSec)}
+              </p>
             </div>
           ) : null}
 
@@ -2204,16 +2752,32 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             <div
               className="message-context-menu"
               style={{
-                left: Math.min(messageContextMenu.x, window.innerWidth - 244),
-                top: Math.min(messageContextMenu.y, window.innerHeight - 320)
+                left: Math.max(8, Math.min(messageContextMenu.x, window.innerWidth - 334)),
+                top: Math.max(8, Math.min(messageContextMenu.y, window.innerHeight - 390))
               }}
               onClick={(event) => event.stopPropagation()}
             >
+              <div className="context-reaction-row" aria-label="Быстрые реакции">
+                {QUICK_REACTIONS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    className="context-reaction-button"
+                    onClick={() => handleToggleReaction(contextMenuMessage.id, emoji)}
+                    aria-label={`Поставить реакцию ${emoji}`}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
               <button type="button" onClick={() => handleStartReply(contextMenuMessage)}>
                 Ответить
               </button>
               <button type="button" onClick={() => void handleCopyMessageText(contextMenuMessage)}>
                 Копировать текст
+              </button>
+              <button type="button" onClick={() => handleTogglePin(contextMenuMessage)}>
+                {contextMenuMessage.pinned ? "Открепить" : "Закрепить"}
               </button>
               <button type="button" onClick={() => handleStartEdit(contextMenuMessage)}>
                 Изменить
