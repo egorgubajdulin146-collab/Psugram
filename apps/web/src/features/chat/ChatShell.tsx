@@ -26,6 +26,20 @@ type OpenedVideoNote = {
   durationSec: number | null;
 };
 
+type OpenedImage = {
+  id: string;
+  url: string;
+  title: string;
+};
+
+type ChatMediaItem = {
+  id: string;
+  type: "image" | "video_note";
+  url: string;
+  title: string;
+  durationSec: number | null;
+};
+
 type ForwardDraft = {
   sourceDialogId: string;
   message: ChatMessage;
@@ -573,7 +587,6 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const profileKey = `psugram_profile_meta_${user.id}`;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
-  const bannerInputRef = useRef<HTMLInputElement | null>(null);
   const messageListRef = useRef<HTMLDivElement | null>(null);
   const messageRefs = useRef<Record<string, HTMLElement | null>>({});
   const draftInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -615,6 +628,9 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [recordingTick, setRecordingTick] = useState(0);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [openedVideoNote, setOpenedVideoNote] = useState<OpenedVideoNote | null>(null);
+  const [openedImage, setOpenedImage] = useState<OpenedImage | null>(null);
+  const [chatProfileOpen, setChatProfileOpen] = useState(false);
+  const [chatProfileMoreOpen, setChatProfileMoreOpen] = useState(false);
   const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
   const [voiceProgress, setVoiceProgress] = useState<Record<string, number>>({});
   const [voiceDurations, setVoiceDurations] = useState<Record<string, number>>({});
@@ -630,7 +646,6 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [activeCall, setActiveCall] = useState<ActiveCallState | null>(null);
   const [profileHandle, setProfileHandle] = useState(() => buildDefaultHandle(user.displayName, user.id));
   const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null);
-  const [profileBannerUrl, setProfileBannerUrl] = useState<string | null>(null);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [profileModalSection, setProfileModalSection] = useState<ProfileModalSection>("profile");
   const [profileModalDialogId, setProfileModalDialogId] = useState<string>(SELF_DIALOG_ID);
@@ -677,6 +692,37 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   );
   const pinnedMessages = useMemo(() => selectedMessages.filter((message) => message.pinned), [selectedMessages]);
   const activePinnedMessage = pinnedMessages[pinnedMessages.length - 1] ?? null;
+  const chatMediaItems = useMemo<ChatMediaItem[]>(() => {
+    return selectedMessages
+      .map((message) => {
+        if (message.kind === "file" && message.mediaUrl && message.mimeType?.startsWith("image/")) {
+          return {
+            id: message.id,
+            type: "image" as const,
+            url: message.mediaUrl,
+            title: message.fileName ?? "Фото",
+            durationSec: null
+          };
+        }
+
+        if (message.kind === "video_note" && message.mediaUrl) {
+          return {
+            id: message.id,
+            type: "video_note" as const,
+            url: message.mediaUrl,
+            title: "Кружок",
+            durationSec: message.durationSec
+          };
+        }
+
+        return null;
+      })
+      .filter((item): item is ChatMediaItem => item !== null);
+  }, [selectedMessages]);
+  const chatImageItems = useMemo(
+    () => chatMediaItems.filter((item) => item.type === "image"),
+    [chatMediaItems]
+  );
   const normalizedChatSearchQuery = chatSearchQuery.trim().toLowerCase();
   const chatSearchMatches = useMemo(() => {
     if (!normalizedChatSearchQuery) {
@@ -733,14 +779,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       if (!raw) {
         setProfileHandle(buildDefaultHandle(user.displayName, user.id));
         setProfileAvatarUrl(null);
-        setProfileBannerUrl(null);
         return;
       }
 
       const parsed = JSON.parse(raw) as {
         handle?: string;
         avatarUrl?: string | null;
-        bannerUrl?: string | null;
         studentTicket?: string;
         verified?: boolean;
       };
@@ -749,13 +793,11 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       const nextStudentTicket = normalizeStudentTicket(parsed.studentTicket ?? "");
       setProfileHandle(nextHandle || buildDefaultHandle(user.displayName, user.id));
       setProfileAvatarUrl(typeof parsed.avatarUrl === "string" ? parsed.avatarUrl : null);
-      setProfileBannerUrl(typeof parsed.bannerUrl === "string" ? parsed.bannerUrl : null);
       setProfileStudentTicket(nextStudentTicket);
       setProfileVerified(Boolean(parsed.verified) || isVerifiedStudentTicket(nextStudentTicket));
     } catch {
       setProfileHandle(buildDefaultHandle(user.displayName, user.id));
       setProfileAvatarUrl(null);
-      setProfileBannerUrl(null);
       setProfileStudentTicket("");
       setProfileVerified(false);
     }
@@ -783,12 +825,11 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       JSON.stringify({
         handle: profileHandle,
         avatarUrl: profileAvatarUrl,
-        bannerUrl: profileBannerUrl,
         studentTicket: profileStudentTicket,
         verified: profileVerified
       })
     );
-  }, [profileAvatarUrl, profileBannerUrl, profileHandle, profileKey, profileStudentTicket, profileVerified]);
+  }, [profileAvatarUrl, profileHandle, profileKey, profileStudentTicket, profileVerified]);
 
   useEffect(() => {
     if (!uiHint) {
@@ -908,6 +949,8 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     setChatSearchQuery("");
     setChatSearchIndex(0);
     setPinnedViewOpen(false);
+    setChatProfileOpen(false);
+    setChatProfileMoreOpen(false);
   }, [selectedDialogId]);
 
   useEffect(() => {
@@ -1426,6 +1469,37 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       setProfileModalDialogId(SELF_DIALOG_ID);
     }
     setUiHint(`Группа "${selectedDialog.title}" удалена`);
+  }
+
+  function handleDeleteSelectedChat() {
+    if (!selectedDialog) {
+      return;
+    }
+
+    if (selectedDialog.id === SELF_DIALOG_ID) {
+      setUiHint("Чат с собой нельзя удалить");
+      return;
+    }
+
+    const confirmed = window.confirm(`Удалить чат "${selectedDialog.title}"?`);
+    if (!confirmed) {
+      return;
+    }
+
+    const nextSelectedId =
+      dialogs.find((dialog) => dialog.id !== selectedDialog.id && dialog.folderId === selectedDialog.folderId)?.id ??
+      dialogs.find((dialog) => dialog.id !== selectedDialog.id)?.id ??
+      SELF_DIALOG_ID;
+
+    setDialogs((prev) => prev.filter((dialog) => dialog.id !== selectedDialog.id));
+    setSelectedDialogId(nextSelectedId);
+    setChatProfileOpen(false);
+    setChatProfileMoreOpen(false);
+    if (profileModalDialogId === selectedDialog.id) {
+      setProfileModalOpen(false);
+      setProfileModalDialogId(SELF_DIALOG_ID);
+    }
+    setUiHint(`Чат "${selectedDialog.title}" удалён`);
   }
 
   function handleCreateChat() {
@@ -1958,6 +2032,36 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     setProfileModalOpen(true);
   }
 
+  function handleOpenChatProfile() {
+    if (!selectedDialog) {
+      return;
+    }
+
+    setProfileModalDialogId(selectedDialog.id);
+    setChatProfileOpen(true);
+  }
+
+  function handleOpenImage(image: OpenedImage) {
+    setOpenedImage(image);
+  }
+
+  function handleNavigateImage(direction: 1 | -1) {
+    if (!openedImage || chatImageItems.length === 0) {
+      return;
+    }
+
+    const currentIndex = chatImageItems.findIndex((item) => item.id === openedImage.id);
+    const baseIndex = currentIndex >= 0 ? currentIndex : 0;
+    const nextIndex = (baseIndex + direction + chatImageItems.length) % chatImageItems.length;
+    const next = chatImageItems[nextIndex];
+
+    setOpenedImage({
+      id: next.id,
+      url: next.url,
+      title: next.title
+    });
+  }
+
   function handleProfileModalSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -2030,18 +2134,6 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     const dataUrl = await fileToDataUrl(file);
     setProfileAvatarUrl(dataUrl);
     setUiHint("Фото профиля обновлено");
-  }
-
-  async function handleBannerSelected(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) {
-      return;
-    }
-
-    const dataUrl = await fileToDataUrl(file);
-    setProfileBannerUrl(dataUrl);
-    setUiHint("Обои профиля обновлены");
   }
 
   function handleAddFolder() {
@@ -2128,12 +2220,31 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     }
 
     if (message.kind === "file") {
+      if (message.mediaUrl && message.mimeType?.startsWith("image/")) {
+        return (
+          <>
+            {replyBlock}
+            <button
+              type="button"
+              className="message-image-button"
+              onClick={(event) => {
+                event.stopPropagation();
+                handleOpenImage({
+                  id: message.id,
+                  url: message.mediaUrl as string,
+                  title: message.fileName ?? "Фото"
+                });
+              }}
+            >
+              <img src={message.mediaUrl} alt={message.fileName ?? "Фото"} className="attached-image-preview" />
+            </button>
+          </>
+        );
+      }
+
       return (
         <>
           {replyBlock}
-          {message.mediaUrl && message.mimeType?.startsWith("image/") ? (
-            <img src={message.mediaUrl} alt={message.fileName ?? "Фото"} className="attached-image-preview" />
-          ) : null}
           <a
             className="telegram-file-card"
             href={message.mediaUrl ?? undefined}
@@ -2446,7 +2557,11 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           ) : null}
 
           <header className="chat-head">
-            <div>
+            <button type="button" className="chat-title-button" onClick={handleOpenChatProfile}>
+              <span className="chat-head-avatar">
+                {selectedDialog ? renderDialogAvatar(selectedDialog.initials, selectedDialog.id) : initials(user.displayName)}
+              </span>
+              <span className="chat-title-copy">
               <h3>
                 {selectedDialog?.id === SELF_DIALOG_ID
                   ? renderNameWithBadge(selectedDialog?.title ?? "Чат", profileVerified)
@@ -2459,19 +2574,10 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                     ? "Группа"
                     : "Личные сообщения"}
               </p>
-            </div>
+              </span>
+            </button>
 
             <div className="chat-head-actions">
-              {selectedDialog?.type === "group" ? (
-                <button
-                  type="button"
-                  className="danger-toggle"
-                  aria-label="Удалить группу"
-                  onClick={handleDeleteGroup}
-                >
-                  Удалить группу
-                </button>
-              ) : null}
               <button
                 type="button"
                 className="icon-button"
@@ -2504,13 +2610,6 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                   <span />
                 </span>
                 <span aria-hidden="true">📌</span>
-              </button>
-              <button
-                type="button"
-                className="theme-toggle"
-                onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
-              >
-                {theme === "dark" ? "Светлая" : "Тёмная"}
               </button>
             </div>
           </header>
@@ -2573,7 +2672,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                   {pinnedMessages.map((message) => (
                     <article
                       key={message.id}
-                      className={`message-bubble pinned-preview ${message.mine ? "mine" : ""} ${selectedMessageId === message.id ? "selected" : ""} ${message.kind === "video_note" ? "video-note-message" : ""} ${message.kind === "sticker" ? "sticker-bubble" : ""}`}
+                      className={`message-bubble pinned-preview ${message.mine ? "mine" : ""} ${selectedMessageId === message.id ? "selected" : ""} ${message.kind === "video_note" ? "video-note-message" : ""} ${message.kind === "sticker" ? "sticker-bubble" : ""} ${message.kind === "file" && message.mimeType?.startsWith("image/") ? "image-message" : ""}`}
                       onClick={() => revealMessage(message.id)}
                       onContextMenu={(event) => handleMessageContextMenu(event, message)}
                     >
@@ -2593,7 +2692,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                     ref={(node) => {
                       messageRefs.current[message.id] = node;
                     }}
-                    className={`message-bubble ${message.mine ? "mine" : ""} ${selectedMessageId === message.id ? "selected" : ""} ${activeSearchMessageId === message.id ? "search-match-active" : ""} ${message.pinned ? "pinned" : ""} ${message.kind === "video_note" ? "video-note-message" : ""} ${message.kind === "sticker" ? "sticker-bubble" : ""}`}
+                    className={`message-bubble ${message.mine ? "mine" : ""} ${selectedMessageId === message.id ? "selected" : ""} ${activeSearchMessageId === message.id ? "search-match-active" : ""} ${message.pinned ? "pinned" : ""} ${message.kind === "video_note" ? "video-note-message" : ""} ${message.kind === "sticker" ? "sticker-bubble" : ""} ${message.kind === "file" && message.mimeType?.startsWith("image/") ? "image-message" : ""}`}
                     onContextMenu={(event) => handleMessageContextMenu(event, message)}
                     onClick={() => setSelectedMessageId(message.id)}
                   >
@@ -2716,6 +2815,44 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             </div>
           )}
 
+          {openedImage ? (
+            <div className="media-modal-backdrop" onClick={() => setOpenedImage(null)}>
+              {chatImageItems.length > 1 ? (
+                <button
+                  type="button"
+                  className="media-modal-arrow prev"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    handleNavigateImage(-1);
+                  }}
+                  aria-label="Предыдущее фото"
+                >
+                  ‹
+                </button>
+              ) : null}
+              <img
+                src={openedImage.url}
+                alt={openedImage.title}
+                className="media-modal-image"
+                onClick={(event) => event.stopPropagation()}
+              />
+              {chatImageItems.length > 1 ? (
+                <button
+                  type="button"
+                  className="media-modal-arrow next"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    handleNavigateImage(1);
+                  }}
+                  aria-label="Следующее фото"
+                >
+                  ›
+                </button>
+              ) : null}
+              <p className="video-modal-duration">{openedImage.title}</p>
+            </div>
+          ) : null}
+
           {openedVideoNote ? (
             <div className="video-modal-backdrop" onClick={() => setOpenedVideoNote(null)}>
               <div
@@ -2794,93 +2931,175 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           ) : null}
         </main>
 
-        <aside className="info-column">
-          <section className="psugram-profile-card">
-            <div
-              className="profile-banner"
-              style={profileBannerUrl ? { backgroundImage: `url(${profileBannerUrl})` } : undefined}
-            />
-            <div className="profile-avatar floating">
-              {selectedDialog?.id === SELF_DIALOG_ID && profileAvatarUrl ? (
-                <img src={profileAvatarUrl} alt="Мой аватар" className="avatar-image" />
+      </section>
+
+      <input
+        ref={avatarInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden-file-input"
+        onChange={handleAvatarSelected}
+      />
+
+      {chatProfileOpen && selectedDialog ? (
+        <div className="chat-profile-backdrop" onClick={() => setChatProfileOpen(false)}>
+          <section className="chat-profile-sheet" onClick={(event) => event.stopPropagation()}>
+            <div className="chat-profile-top">
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setChatProfileOpen(false)}
+                aria-label="Закрыть профиль"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="chat-profile-hero">
+              <div className="chat-profile-avatar">
+                {renderDialogAvatar(selectedDialog.initials, selectedDialog.id)}
+              </div>
+              <h4>
+                {selectedDialog.id === SELF_DIALOG_ID
+                  ? renderNameWithBadge(selectedDialog.title, profileVerified)
+                  : selectedDialog.title}
+              </h4>
+              <p>был(а) в сети недавно</p>
+            </div>
+
+            <div className="chat-profile-actions">
+              <button type="button" onClick={() => setChatProfileOpen(false)}>
+                <span>●</span>
+                Чат
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setChatProfileOpen(false);
+                  void handleStartCall();
+                }}
+              >
+                <span>☎</span>
+                Звонок
+              </button>
+              <button type="button" onClick={() => setChatProfileMoreOpen((prev) => !prev)}>
+                <span>•••</span>
+                Ещё
+              </button>
+            </div>
+
+            {chatProfileMoreOpen ? (
+              <div className="chat-profile-more-menu">
+                <button
+                  type="button"
+                  onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
+                >
+                  {theme === "dark" ? "Светлая тема" : "Тёмная тема"}
+                </button>
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={handleDeleteSelectedChat}
+                  disabled={selectedDialog.id === SELF_DIALOG_ID}
+                >
+                  Удалить чат
+                </button>
+              </div>
+            ) : null}
+
+            <div className="chat-profile-info">
+              <div>
+                <span>Имя пользователя</span>
+                <strong>@{selectedDialogHandle}</strong>
+              </div>
+              <div>
+                <span>О себе</span>
+                <strong>
+                  {selectedDialog.id === SELF_DIALOG_ID
+                    ? "Личные заметки, файлы и медиа"
+                    : selectedDialog.type === "group"
+                      ? "Групповой чат"
+                      : "Личные сообщения"}
+                </strong>
+              </div>
+              <div>
+                <span>Статус</span>
+                <strong>был(а) в сети недавно</strong>
+              </div>
+              <label>
+                Папка выбранного чата
+                <select
+                  value={selectedDialog.folderId}
+                  onChange={(event) => moveSelectedDialogToFolder(event.target.value)}
+                >
+                  {folders.map((folder) => (
+                    <option key={folder.id} value={folder.id}>
+                      {folder.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {selectedDialog.id === SELF_DIALOG_ID ? (
+              <div className="chat-profile-self-actions">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChatProfileOpen(false);
+                    handleOpenSelectedProfile();
+                  }}
+                >
+                  Полный профиль
+                </button>
+                <button type="button" onClick={() => avatarInputRef.current?.click()}>
+                  Фото профиля
+                </button>
+              </div>
+            ) : null}
+
+            <div className="chat-profile-media-head">
+              <h5>Медиа</h5>
+              <span>{chatMediaItems.length}</span>
+            </div>
+            <div className="chat-profile-media-grid">
+              {chatMediaItems.length === 0 ? (
+                <p>Медиа пока нет</p>
               ) : (
-                selectedDialog ? selectedDialog.initials : initials(user.displayName)
+                chatMediaItems.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="chat-profile-media-item"
+                    onClick={() => {
+                      if (item.type === "image") {
+                        handleOpenImage({ id: item.id, url: item.url, title: item.title });
+                        return;
+                      }
+
+                      setOpenedVideoNote({
+                        id: item.id,
+                        url: item.url,
+                        durationSec: item.durationSec
+                      });
+                    }}
+                  >
+                    {item.type === "image" ? (
+                      <img src={item.url} alt={item.title} />
+                    ) : (
+                      <>
+                        <video src={item.url} muted playsInline preload="metadata" />
+                        <span>{formatDuration(item.durationSec)}</span>
+                      </>
+                    )}
+                  </button>
+                ))
               )}
             </div>
-            <div className="profile-main">
-              <h4>
-                {selectedDialog?.id === SELF_DIALOG_ID
-                  ? renderNameWithBadge(selectedDialog?.title ?? user.displayName, profileVerified)
-                  : selectedDialog?.title ?? user.displayName}
-              </h4>
-              <p className="profile-handle">@{selectedDialogHandle}</p>
-              <p>
-                {selectedDialog?.id === SELF_DIALOG_ID
-                  ? "Личные сообщения"
-                  : selectedDialog?.type === "group"
-                    ? "Групповой чат"
-                    : "Личные сообщения"}
-              </p>
-            </div>
 
-            <div className="status-panel">
-              <span>Статус</span>
-              <strong>был(а) в сети недавно</strong>
-              {selectedDialog?.id === SELF_DIALOG_ID ? (
-                <>
-                  <span>Верификация</span>
-                  <strong>{profileVerified ? "Профиль подтверждён" : "Профиль не подтверждён"}</strong>
-                </>
-              ) : null}
-              <span>Чат</span>
-              <strong>{selectedDialog?.id === SELF_DIALOG_ID ? "Избранное" : selectedDialog?.title ?? "Диалог"}</strong>
-            </div>
-
-            <button type="button" className="full-profile-btn" onClick={handleOpenSelectedProfile}>
-              Полный профиль
-            </button>
-            <button type="button" className="full-profile-btn" onClick={() => avatarInputRef.current?.click()}>
-              Фото профиля
-            </button>
-            <input
-              ref={avatarInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden-file-input"
-              onChange={handleAvatarSelected}
-            />
           </section>
-
-          <section className="meta-card">
-            <h5>Папка выбранного чата</h5>
-            <select
-              value={selectedDialog?.folderId ?? "personal"}
-              onChange={(event) => moveSelectedDialogToFolder(event.target.value)}
-              disabled={!selectedDialog}
-            >
-              {folders.map((folder) => (
-                <option key={folder.id} value={folder.id}>
-                  {folder.name}
-                </option>
-              ))}
-            </select>
-            <button type="button" className="send-button" onClick={() => bannerInputRef.current?.click()}>
-              Обои профиля
-            </button>
-            <input
-              ref={bannerInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden-file-input"
-              onChange={handleBannerSelected}
-            />
-          </section>
-
-          <button className="logout-button" type="button" onClick={onLogout}>
-            Выйти
-          </button>
-        </aside>
-      </section>
+        </div>
+      ) : null}
 
       {profileModalOpen ? (
         <div className="profile-modal-backdrop" onClick={() => setProfileModalOpen(false)}>
@@ -2968,22 +3187,14 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                   {profileModalSection === "settings" ? (
                     <div className="profile-modal-settings">
                       <p>Оформление и медиа профиля</p>
-                      <div className="profile-modal-theme-row">
-                        <button type="button" className={theme === "dark" ? "active" : ""} onClick={() => setTheme("dark")}>
-                          Тёмная
-                        </button>
-                        <button type="button" className={theme === "light" ? "active" : ""} onClick={() => setTheme("light")}>
-                          Светлая
-                        </button>
-                      </div>
                       <div className="profile-modal-media-row">
                         <button type="button" onClick={() => avatarInputRef.current?.click()}>
                           Фото профиля
                         </button>
-                        <button type="button" onClick={() => bannerInputRef.current?.click()}>
-                          Обои профиля
-                        </button>
                       </div>
+                      <button type="button" className="logout-button settings-logout" onClick={onLogout}>
+                        Выйти
+                      </button>
                     </div>
                   ) : null}
 

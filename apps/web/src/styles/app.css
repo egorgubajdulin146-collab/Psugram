@@ -430,7 +430,7 @@
   border-left: 1px solid var(--line);
   border-radius: 0 18px 18px 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 330px;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   overflow: hidden;
 }
@@ -538,6 +538,44 @@
   margin: 3px 0 0;
   color: var(--text-subtle);
   font-size: 0.88rem;
+}
+
+.chat-title-button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-head-avatar {
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  overflow: hidden;
+  background: var(--avatar-bg);
+  color: var(--avatar-text);
+  font-weight: 700;
+}
+
+.chat-title-copy {
+  min-width: 0;
+  display: grid;
+}
+
+.chat-title-copy h3,
+.chat-title-copy p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chat-head-actions {
@@ -740,6 +778,7 @@
 }
 
 .message-list {
+  --message-list-x-padding: 16px;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
@@ -944,12 +983,60 @@
 }
 
 .attached-image-preview {
-  inline-size: min(220px, 100%);
-  max-block-size: 200px;
+  inline-size: min(320px, 100%);
+  max-block-size: 360px;
   display: block;
   border-radius: 8px;
   object-fit: cover;
-  margin-bottom: 6px;
+}
+
+.message-image-button {
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 0;
+  display: block;
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+.message-image-button .attached-image-preview {
+  margin: 0;
+}
+
+.message-bubble.image-message,
+.message-bubble.mine.image-message {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  overflow: visible;
+}
+
+.message-bubble.image-message:not(.mine) {
+  margin-left: calc(var(--message-list-x-padding) * -1);
+}
+
+.message-bubble.mine.image-message {
+  margin-right: calc(var(--message-list-x-padding) * -1);
+}
+
+.message-bubble.image-message.selected,
+.message-bubble.mine.image-message.selected {
+  background: transparent;
+  filter: drop-shadow(0 0 0.4rem rgba(77, 184, 255, 0.44));
+}
+
+.message-bubble.image-message footer {
+  position: absolute;
+  inset-inline-start: 9px;
+  inset-block-end: 8px;
+  margin: 0;
+  padding: 2px 6px;
+  border-radius: 999px;
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(0, 0, 0, 0.36);
+  text-shadow: none;
 }
 
 .telegram-file-card {
@@ -1523,16 +1610,61 @@
   white-space: nowrap;
 }
 
+.video-modal-backdrop,
+.media-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+}
+
 .video-modal-backdrop {
   position: absolute;
   inset: 0;
   z-index: 60;
+}
+
+.video-modal-backdrop,
+.media-modal-backdrop {
   display: grid;
   align-content: center;
   justify-items: center;
   gap: 12px;
   background: rgba(5, 10, 18, 0.58);
   backdrop-filter: blur(14px);
+}
+
+.media-modal-image {
+  max-inline-size: min(920px, 92%);
+  max-block-size: min(78vh, 760px);
+  border-radius: 8px;
+  object-fit: contain;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.42);
+  cursor: zoom-out;
+}
+
+.media-modal-arrow {
+  position: fixed;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  inline-size: 52px;
+  block-size: 52px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 17, 34, 0.66);
+  color: #fff;
+  font-size: 2.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.media-modal-arrow.prev {
+  inset-inline-start: 24px;
+}
+
+.media-modal-arrow.next {
+  inset-inline-end: 24px;
 }
 
 .video-modal-circle-wrap {
@@ -1624,6 +1756,223 @@
 
 .message-context-menu button.danger {
   color: var(--danger);
+}
+
+.chat-profile-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 86;
+  background: rgba(6, 12, 24, 0.72);
+  backdrop-filter: blur(12px);
+  overflow-y: auto;
+}
+
+.chat-profile-sheet {
+  min-block-size: 100%;
+  padding: 22px max(18px, env(safe-area-inset-left)) 40px;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 18px;
+  color: var(--text-main);
+}
+
+.chat-profile-top {
+  inline-size: min(760px, 100%);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.chat-profile-hero {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.chat-profile-avatar {
+  inline-size: 136px;
+  block-size: 136px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--avatar-bg);
+  color: var(--avatar-text);
+  font-size: 2.4rem;
+  font-weight: 800;
+}
+
+.chat-profile-hero h4 {
+  margin: 0;
+  font-size: 1.46rem;
+}
+
+.chat-profile-hero p {
+  margin: 0;
+  color: var(--text-subtle);
+}
+
+.chat-profile-actions {
+  inline-size: min(760px, 100%);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.chat-profile-actions button,
+.chat-profile-self-actions button {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  color: var(--accent);
+  padding: 14px 12px;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.chat-profile-actions span {
+  font-size: 1.16rem;
+}
+
+.chat-profile-more-menu {
+  inline-size: min(760px, 100%);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  padding: 8px;
+  display: grid;
+  gap: 4px;
+}
+
+.chat-profile-more-menu button {
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-main);
+  padding: 10px 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-profile-more-menu button:hover:not(:disabled) {
+  background: var(--context-menu-hover);
+}
+
+.chat-profile-more-menu button.danger {
+  color: var(--danger);
+}
+
+.chat-profile-more-menu button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.chat-profile-info {
+  inline-size: min(760px, 100%);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+}
+
+.chat-profile-info div,
+.chat-profile-info label {
+  display: grid;
+  gap: 4px;
+  color: var(--text-subtle);
+}
+
+.chat-profile-info strong {
+  color: var(--text-main);
+  font-size: 1.02rem;
+}
+
+.chat-profile-info div + div,
+.chat-profile-info label {
+  border-top: 1px solid var(--line-soft);
+  padding-top: 12px;
+}
+
+.chat-profile-info select {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--tool-button-bg);
+  color: var(--text-main);
+  padding: 9px 10px;
+}
+
+.chat-profile-self-actions {
+  inline-size: min(760px, 100%);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.chat-profile-media-head {
+  inline-size: min(1000px, 100%);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 8px;
+}
+
+.chat-profile-media-head h5 {
+  margin: 0;
+  color: var(--accent);
+  font-size: 1rem;
+}
+
+.chat-profile-media-head span {
+  color: var(--text-subtle);
+}
+
+.chat-profile-media-grid {
+  inline-size: min(1000px, 100%);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 2px;
+}
+
+.chat-profile-media-grid p {
+  grid-column: 1 / -1;
+  margin: 24px 0;
+  color: var(--text-subtle);
+  text-align: center;
+}
+
+.chat-profile-media-item {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  aspect-ratio: 1 / 1;
+  background: rgba(0, 0, 0, 0.24);
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.chat-profile-media-item img,
+.chat-profile-media-item video {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.chat-profile-media-item span {
+  position: absolute;
+  inset-inline-start: 8px;
+  inset-block-start: 8px;
+  border-radius: 999px;
+  padding: 2px 7px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.52);
+  font-size: 0.82rem;
 }
 
 .profile-modal-backdrop {
@@ -2006,6 +2355,10 @@
   border-color: rgba(255, 116, 159, 0.4);
   color: #ffd4e5;
   background: rgba(95, 31, 58, 0.35);
+}
+
+.settings-logout {
+  margin-top: 2px;
 }
 
 @media (max-width: 1280px) {
