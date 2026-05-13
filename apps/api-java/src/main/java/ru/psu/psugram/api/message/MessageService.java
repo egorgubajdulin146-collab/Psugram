@@ -155,7 +155,7 @@ public class MessageService {
     return new AttachmentDownload(
       path,
       message.getFileName() == null ? "attachment" : message.getFileName(),
-      message.getMimeType() == null ? "application/octet-stream" : message.getMimeType()
+      normalizeMimeType(message.getMimeType())
     );
   }
 
@@ -321,7 +321,19 @@ public class MessageService {
   }
 
   private String normalizeMimeType(String value) {
-    return value == null || value.isBlank() ? "application/octet-stream" : value;
+    if (value == null || value.isBlank()) {
+      return "application/octet-stream";
+    }
+
+    String mimeType = value.trim().toLowerCase(Locale.ROOT);
+    int parametersIndex = mimeType.indexOf(';');
+    if (parametersIndex >= 0) {
+      mimeType = mimeType.substring(0, parametersIndex).trim();
+    }
+
+    return mimeType.matches("[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+")
+      ? mimeType
+      : "application/octet-stream";
   }
 
   private Double normalizeDuration(String kind, Double durationSec) {

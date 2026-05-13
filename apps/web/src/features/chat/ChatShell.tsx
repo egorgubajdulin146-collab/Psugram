@@ -544,6 +544,11 @@ function getPreferredVideoMimeType(): string | undefined {
   ]);
 }
 
+function normalizeRecorderMimeType(value: string | undefined, fallback: string): string {
+  const normalized = value?.split(";")[0]?.trim().toLowerCase();
+  return normalized && normalized.includes("/") ? normalized : fallback;
+}
+
 function getMediaOriginHint(kind: "voice" | "video_note"): string | null {
   if (typeof window === "undefined" || window.isSecureContext) {
     return null;
@@ -2671,7 +2676,8 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           return;
         }
 
-        const blob = new Blob(chunks, { type: recorder.mimeType || mimeType || "audio/webm" });
+        const blobMimeType = normalizeRecorderMimeType(recorder.mimeType || mimeType, "audio/webm");
+        const blob = new Blob(chunks, { type: blobMimeType });
         const fileName = `voice-${Date.now()}.webm`;
 
         if (isBackendDialogId(dialogId)) {
@@ -2680,7 +2686,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               fileName,
               messageType: "voice",
               durationSec: elapsedSec,
-              originalMimeType: blob.type || "audio/webm"
+              originalMimeType: blobMimeType
             });
             const message = backendMessageToChatMessage(created, token);
             appendMessage(dialogId, message, getDialogSubtitleFromMessage(message));
@@ -2704,7 +2710,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           fileName,
           fileSize: blob.size,
           mediaUrl,
-          mimeType: blob.type || "audio/webm"
+          mimeType: blobMimeType
         };
 
         appendMessage(dialogId, message, `Голосовое ${formatDuration(elapsedSec)}`);
@@ -2813,7 +2819,8 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           return;
         }
 
-        const blob = new Blob(chunks, { type: recorder.mimeType || mimeType || "video/webm" });
+        const blobMimeType = normalizeRecorderMimeType(recorder.mimeType || mimeType, "video/webm");
+        const blob = new Blob(chunks, { type: blobMimeType });
         const fileName = `circle-${Date.now()}.webm`;
 
         if (isBackendDialogId(dialogId)) {
@@ -2822,7 +2829,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               fileName,
               messageType: "video_note",
               durationSec: elapsedSec,
-              originalMimeType: blob.type || "video/webm"
+              originalMimeType: blobMimeType
             });
             const message = backendMessageToChatMessage(created, token);
             appendMessage(dialogId, message, getDialogSubtitleFromMessage(message));
@@ -2846,7 +2853,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           fileName,
           fileSize: blob.size,
           mediaUrl,
-          mimeType: blob.type || "video/webm"
+          mimeType: blobMimeType
         };
 
         appendMessage(dialogId, message, `Кружок ${formatDuration(elapsedSec)}`);
