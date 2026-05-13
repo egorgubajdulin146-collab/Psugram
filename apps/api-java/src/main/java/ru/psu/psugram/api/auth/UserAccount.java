@@ -30,6 +30,13 @@ public class UserAccount {
 
   private String studentTicket;
 
+  private String avatarFileName;
+
+  @Column(unique = true)
+  private String avatarStoredFileName;
+
+  private String avatarMimeType;
+
   @Column(nullable = false)
   private OffsetDateTime createdAt;
 
@@ -88,6 +95,30 @@ public class UserAccount {
 
   public void setStudentTicket(String studentTicket) {
     this.studentTicket = studentTicket;
+  }
+
+  public String getAvatarFileName() {
+    return avatarFileName;
+  }
+
+  public void setAvatarFileName(String avatarFileName) {
+    this.avatarFileName = avatarFileName;
+  }
+
+  public String getAvatarStoredFileName() {
+    return avatarStoredFileName;
+  }
+
+  public void setAvatarStoredFileName(String avatarStoredFileName) {
+    this.avatarStoredFileName = avatarStoredFileName;
+  }
+
+  public String getAvatarMimeType() {
+    return avatarMimeType;
+  }
+
+  public void setAvatarMimeType(String avatarMimeType) {
+    this.avatarMimeType = avatarMimeType;
   }
 
   public OffsetDateTime getCreatedAt() {

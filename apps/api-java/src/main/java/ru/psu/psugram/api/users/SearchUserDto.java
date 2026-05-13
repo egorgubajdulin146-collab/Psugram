@@ -1,6 +1,7 @@
 package ru.psu.psugram.api.users;
 
 import ru.psu.psugram.api.auth.UserAccount;
+import ru.psu.psugram.api.auth.UserDto;
 
 public record SearchUserDto(
   String id,
@@ -25,7 +26,7 @@ public record SearchUserDto(
       user.getPhone(),
       user.getDisplayName(),
       user.getHandle(),
-      null,
+      UserDto.avatarUrl(user),
       null,
       false,
       null,

@@ -4,17 +4,14 @@ PSUgram — учебный мессенджер для одного вуза: р
 
 ## Текущий статус
 
-Сейчас в репозитории есть две backend-части:
+В проекте остался один основной backend:
 
-- `apps/api-java` — новый основной backend на Java + Spring Boot. Его переносим дальше и тестируем.
-- `apps/api` — старый Node.js backend. Он временно оставлен как рабочая страховка и будет удалён только после того, как Java-версия будет проверена.
+- `apps/api-java` — backend на Java + Spring Boot.
+- `apps/web` — frontend на React + Vite.
 
-Frontend:
+Локально frontend смотрит на Java API: `http://localhost:8080`.
 
-- `apps/web` — React + Vite.
-- Локально frontend теперь смотрит на Java API: `http://localhost:8080`.
-
-## Что уже перенесено в Java backend
+## Что уже работает в Java backend
 
 - регистрация по номеру телефона и паролю;
 - вход по номеру телефона и паролю;
@@ -26,43 +23,43 @@ Frontend:
 - создание и список чатов;
 - создание и удаление групп;
 - сообщения: список, отправка, редактирование, удаление;
+- загрузка и скачивание файлов;
+- серверное хранение голосовых сообщений и кружков;
 - пересылка сообщений;
 - поиск по сообщениям;
+- реакции на сообщения;
 - системные emoji;
 - базовый link preview;
 - локальная H2 база для разработки.
 
-## Что ещё осталось перенести с Node на Java
+## Что ещё осталось доделать
 
-- загрузка и скачивание файлов;
-- серверное хранение голосовых сообщений и кружков;
 - WebSocket realtime;
 - звонки;
-- реакции на сообщения;
 - полноценные роли/права в группах;
 - PostgreSQL-режим для нормального сервера;
-- production security через JWT-фильтр;
-- удаление старого `apps/api`, когда Java будет проверена.
+- production security через JWT-фильтр.
 
 ## Структура проекта
 
 - `apps/web` — frontend на React + Vite.
-- `apps/api-java` — новый backend на Java + Spring Boot.
-- `apps/api` — legacy backend на Node.js, временно оставлен до завершения переноса.
+- `apps/api-java` — backend на Java + Spring Boot.
 - `docs` — документация и заметки по проекту.
 
-## Быстрый запуск Java backend
+## Быстрый запуск всего проекта
 
 Требования:
 
 - Java 21+;
 - Maven.
+- Node.js 20+;
+- npm.
 
 Команды:
 
 ```bash
-cd apps/api-java
-mvn spring-boot:run
+npm install
+npm run dev
 ```
 
 Проверка:
@@ -71,13 +68,26 @@ mvn spring-boot:run
 http://localhost:8080/api/health
 ```
 
-## Быстрый запуск frontend
+Открыть frontend:
+
+```text
+http://localhost:5173
+```
+
+## Раздельный запуск
+
+Backend:
+
+```bash
+mvn -f apps/api-java/pom.xml spring-boot:run
+```
+
+Frontend:
 
 В отдельном терминале из корня проекта:
 
 ```bash
-npm install
-npm run dev --workspace @psugram/web
+npm run dev:web
 ```
 
 Открыть:

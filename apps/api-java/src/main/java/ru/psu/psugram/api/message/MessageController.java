@@ -1,7 +1,14 @@
 package ru.psu.psugram.api.message;
 
 import jakarta.validation.Valid;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -11,7 +18,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import ru.psu.psugram.api.auth.AuthService;
 
 @RestController
@@ -51,6 +60,39 @@ public class MessageController {
     return messageService.send(authService.requireUser(authorization), chatId, request);
   }
 
+  @PostMapping(value = "/chat/{chatId}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public MessageDto uploadAttachment(
+    @RequestHeader(value = "Authorization", required = false) String authorization,
+    @PathVariable String chatId,
+    @RequestPart("file") MultipartFile file,
+    @RequestParam(defaultValue = "file") String messageType,
+    @RequestParam(required = false) Double durationSec
+  ) {
+    return messageService.uploadAttachment(
+      authService.requireUser(authorization),
+      chatId,
+      file,
+      messageType,
+      durationSec
+    );
+  }
+
+  @GetMapping("/{messageId}/attachment")
+  public ResponseEntity<Resource> downloadAttachment(
+    @RequestHeader(value = "Authorization", required = false) String authorization,
+    @RequestParam(required = false) String token,
+    @PathVariable String messageId
+  ) {
+    String authValue = authorization != null ? authorization : token == null ? null : "Bearer " + token;
+    AttachmentDownload download = messageService.getAttachment(authService.requireUser(authValue), messageId);
+    String encodedName = URLEncoder.encode(download.fileName(), StandardCharsets.UTF_8).replace("+", "%20");
+
+    return ResponseEntity.ok()
+      .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename*=UTF-8''" + encodedName)
+      .contentType(MediaType.parseMediaType(download.mimeType()))
+      .body(new FileSystemResource(download.path()));
+  }
+
   @PatchMapping("/{messageId}")
   public MessageDto edit(
     @RequestHeader(value = "Authorization", required = false) String authorization,
@@ -75,5 +117,22 @@ public class MessageController {
     @Valid @RequestBody ForwardMessageRequest request
   ) {
     return messageService.forward(authService.requireUser(authorization), messageId, request);
+  }
+
+  @PostMapping("/{messageId}/pin/toggle")
+  public MessageDto togglePin(
+    @RequestHeader(value = "Authorization", required = false) String authorization,
+    @PathVariable String messageId
+  ) {
+    return messageService.togglePin(authService.requireUser(authorization), messageId);
+  }
+
+  @PostMapping("/{messageId}/reactions/toggle")
+  public MessageDto toggleReaction(
+    @RequestHeader(value = "Authorization", required = false) String authorization,
+    @PathVariable String messageId,
+    @Valid @RequestBody ToggleReactionRequest request
+  ) {
+    return messageService.toggleReaction(authService.requireUser(authorization), messageId, request);
   }
 }

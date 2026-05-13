@@ -1,6 +1,6 @@
 # Module: Realtime (WebSocket Hub)
 
-Папка: `apps/api/src/shared/realtime`
+Статус: WebSocket realtime пока не перенесён в Java backend.
 
 ## Назначение
 - Push-синхронизация чата без постоянного ожидания polling.

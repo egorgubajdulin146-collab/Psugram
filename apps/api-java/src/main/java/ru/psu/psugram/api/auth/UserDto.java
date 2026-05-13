@@ -26,7 +26,7 @@ public record UserDto(
       user.getPhone(),
       user.getDisplayName(),
       user.getHandle(),
-      null,
+      avatarUrl(user),
       null,
       null,
       0,
@@ -35,5 +35,13 @@ public record UserDto(
       user.isVerified(),
       user.getStudentTicket()
     );
+  }
+
+  public static String avatarUrl(UserAccount user) {
+    if (user.getAvatarStoredFileName() == null || user.getAvatarStoredFileName().isBlank()) {
+      return null;
+    }
+
+    return "/api/users/" + user.getId() + "/avatar";
   }
 }

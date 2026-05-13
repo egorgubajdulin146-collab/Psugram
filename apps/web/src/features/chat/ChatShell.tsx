@@ -1,6 +1,6 @@
 import { CSSProperties, ChangeEvent, FormEvent, KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, SyntheticEvent, useEffect, useMemo, useRef, useState, WheelEvent } from "react";
 import { EmojiPicker } from "../emoji/EmojiPicker";
-import { SystemEmoji, User } from "../../types";
+import { SearchUser, SystemEmoji, User } from "../../types";
 import microphoneIcon from "../../assets/icons/microphone.png";
 import paperclipIcon from "../../assets/icons/paperclip.png";
 import searchIcon from "../../assets/icons/search.png";
@@ -8,6 +8,24 @@ import phoneIcon from "../../assets/icons/phone.png";
 import circleCameraIcon from "../../assets/icons/circle-camera.png";
 import stickersIcon from "../../assets/icons/stickers.png";
 import verifyBadgeIcon from "../../assets/icons/verify-badge.png";
+import {
+  BackendChat,
+  BackendMessage,
+  createBackendChat,
+  deleteBackendMessage,
+  editBackendMessage,
+  listBackendChats,
+  listBackendMessages,
+  openBackendDirectChat,
+  resolveApiUrl,
+  resolveMediaUrl,
+  searchUsers,
+  sendBackendMessage,
+  toggleBackendMessagePin,
+  toggleBackendMessageReaction,
+  uploadBackendAttachment,
+  uploadMyAvatar
+} from "../../api/client";
 
 type Props = {
   token: string;
@@ -20,6 +38,8 @@ type ThemeMode = "dark" | "light";
 type DialogType = "private" | "group";
 type MessageKind = "text" | "file" | "voice" | "video_note" | "sticker";
 type ProfileModalSection = "profile" | "settings";
+type MobileView = "chats" | "chat" | "contacts" | "settings" | "profile";
+type CreateChatMode = "DIRECT" | "GROUP";
 type OpenedVideoNote = {
   id: string;
   url: string;
@@ -38,6 +58,23 @@ type ChatMediaItem = {
   url: string;
   title: string;
   durationSec: number | null;
+};
+
+type StickerItem = {
+  key: string;
+  symbol: string;
+  title: string;
+  packId: string;
+  fileName?: string | null;
+  mimeType?: string | null;
+  custom?: boolean;
+};
+
+type StickerPack = {
+  id: string;
+  title: string;
+  icon: string;
+  stickers: Omit<StickerItem, "packId">[];
 };
 
 type ForwardDraft = {
@@ -114,7 +151,10 @@ type PersistedChatState = {
 
 const THEME_KEY = "psugram_theme";
 const CHAT_STATE_KEY_PREFIX = "psugram_chat_state_v4";
+const RECENT_STICKERS_KEY = "psugram_recent_stickers_v1";
+const CUSTOM_STICKERS_KEY_PREFIX = "psugram_custom_stickers_v1";
 const SELF_DIALOG_ID = "dm-self";
+const CUSTOM_STICKER_MAX_BYTES = 1024 * 1024;
 const FOLDERS_BASE: FolderItem[] = [
   { id: "personal", name: "Личные", required: true },
   { id: "study", name: "Учёба", required: true }
@@ -135,16 +175,138 @@ const EMOJI_SET: SystemEmoji[] = [
   { key: "book", symbol: "📚", title: "Учёба" }
 ];
 
-const STICKER_SET: SystemEmoji[] = [
-  { key: "sticker-heart", symbol: "💖", title: "Сердечко" },
-  { key: "sticker-sparkles", symbol: "✨", title: "Искры" },
-  { key: "sticker-cat", symbol: "😺", title: "Кот" },
-  { key: "sticker-party", symbol: "🥳", title: "Праздник" },
-  { key: "sticker-coffee", symbol: "☕", title: "Кофе" },
-  { key: "sticker-star", symbol: "🌟", title: "Звезда" }
+const STICKER_PACKS: StickerPack[] = [
+  {
+    id: "psu",
+    title: "PSU",
+    icon: "🎓",
+    stickers: [
+      { key: "psu-study", symbol: "📚", title: "Учёба" },
+      { key: "psu-fire", symbol: "🔥", title: "Сессия" },
+      { key: "psu-coffee", symbol: "☕", title: "Кофе" },
+      { key: "psu-star", symbol: "🌟", title: "Отлично" },
+      { key: "psu-party", symbol: "🥳", title: "Сдали" },
+      { key: "psu-brain", symbol: "🧠", title: "Думаю" },
+      { key: "psu-laptop", symbol: "💻", title: "Код" },
+      { key: "psu-check", symbol: "✅", title: "Готово" }
+    ]
+  },
+  {
+    id: "mood",
+    title: "Настроение",
+    icon: "🙂",
+    stickers: [
+      { key: "mood-heart", symbol: "💖", title: "Сердечко" },
+      { key: "mood-sparkles", symbol: "✨", title: "Искры" },
+      { key: "mood-laugh", symbol: "😂", title: "Смешно" },
+      { key: "mood-wow", symbol: "😳", title: "Ого" },
+      { key: "mood-cool", symbol: "😎", title: "Круто" },
+      { key: "mood-cry", symbol: "😭", title: "Плачу" },
+      { key: "mood-angry", symbol: "😤", title: "Злюсь" },
+      { key: "mood-hug", symbol: "🫂", title: "Обнять" }
+    ]
+  },
+  {
+    id: "actions",
+    title: "Действия",
+    icon: "⚡",
+    stickers: [
+      { key: "act-like", symbol: "👍", title: "Лайк" },
+      { key: "act-dislike", symbol: "👎", title: "Не то" },
+      { key: "act-clap", symbol: "👏", title: "Аплодисменты" },
+      { key: "act-pray", symbol: "🙏", title: "Спасибо" },
+      { key: "act-eyes", symbol: "👀", title: "Смотрю" },
+      { key: "act-write", symbol: "✍️", title: "Пишу" },
+      { key: "act-run", symbol: "🏃", title: "Бегу" },
+      { key: "act-sos", symbol: "🆘", title: "Помогите" }
+    ]
+  }
 ];
 
+const STICKER_SET: StickerItem[] = STICKER_PACKS.flatMap((pack) =>
+  pack.stickers.map((sticker) => ({
+    ...sticker,
+    packId: pack.id
+  }))
+);
+
 const QUICK_REACTIONS = ["😢", "🤬", "👏", "❤️", "👍", "👎", "🔥"];
+
+function loadCustomStickers(storageKey: string): StickerItem[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    return parsed
+      .filter((item): item is {
+        key: string;
+        symbol: string;
+        title: string;
+        fileName?: string | null;
+        mimeType?: string | null;
+      } =>
+        item &&
+        typeof item.key === "string" &&
+        typeof item.symbol === "string" &&
+        item.symbol.startsWith("data:image/") &&
+        typeof item.title === "string"
+      )
+      .slice(0, 24)
+      .map((item) => ({
+        key: item.key,
+        symbol: item.symbol,
+        title: item.title,
+        packId: "custom",
+        fileName: item.fileName ?? "sticker.png",
+        mimeType: item.mimeType ?? "image/png",
+        custom: true
+      }));
+  } catch {
+    return [];
+  }
+}
+
+function isImageSticker(value: string | null | undefined): boolean {
+  return Boolean(value?.startsWith("data:image/") || value?.startsWith("blob:") || value?.startsWith("http"));
+}
+
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [meta, payload] = dataUrl.split(",");
+  const mimeType = meta.match(/^data:(.*?);base64$/)?.[1] ?? "image/png";
+  const binary = atob(payload ?? "");
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return new Blob([bytes], { type: mimeType });
+}
+
+function resolveAvatarDisplayUrl(path: string, version: number): string {
+  const url = resolveApiUrl(path);
+  if (version <= 0) {
+    return url;
+  }
+
+  const separator = url.includes("?") ? "&" : "?";
+  return `${url}${separator}v=${version}`;
+}
+
+async function fileToDataUrl(file: File): Promise<string> {
+  return await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+        return;
+      }
+      reject(new Error("Cannot read file"));
+    };
+    reader.onerror = () => reject(reader.error ?? new Error("Cannot read file"));
+    reader.readAsDataURL(file);
+  });
+}
 
 function initials(value: string): string {
   const parts = value
@@ -240,6 +402,68 @@ function getDialogSubtitleFromMessage(message: ChatMessage): string {
   return `Кружок ${formatDuration(message.durationSec)}`;
 }
 
+function formatBackendTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return nowTime();
+  }
+
+  return date.toLocaleTimeString("ru-RU", {
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+}
+
+function backendChatToDialog(chat: BackendChat, messages: ChatMessage[] = []): DialogItem {
+  const lastMessage = messages[messages.length - 1] ?? null;
+  const title = chat.type === "DIRECT" ? (chat.peerTitle ?? chat.title) : chat.title;
+
+  return {
+    id: chat.id,
+    folderId: "personal",
+    type: chat.type === "GROUP" ? "group" : "private",
+    title,
+    subtitle: lastMessage ? getDialogSubtitleFromMessage(lastMessage) : "Сообщений пока нет",
+    initials: initials(title),
+    unread: 0,
+    lastTime: lastMessage ? lastMessage.time : formatBackendTime(chat.createdAt),
+    messages
+  };
+}
+
+function backendMessageToChatMessage(message: BackendMessage, token: string): ChatMessage {
+  const mediaUrl = message.mediaUrl
+    ? resolveMediaUrl(message.mediaUrl, token)
+    : null;
+
+  return {
+    id: message.id,
+    author: message.senderName,
+    mine: message.mine,
+    kind:
+      message.kind === "file" ||
+      message.kind === "voice" ||
+      message.kind === "video_note" ||
+      message.kind === "sticker"
+        ? message.kind
+        : "text",
+    text: message.text,
+    time: formatBackendTime(message.editedAt ?? message.createdAt),
+    durationSec: message.durationSec,
+    fileName: message.fileName,
+    fileSize: message.fileSize,
+    mediaUrl,
+    mimeType: message.mimeType,
+    replyTo: null,
+    pinned: message.pinned,
+    reactions: message.reactions ?? []
+  };
+}
+
+function isBackendDialogId(dialogId: string): boolean {
+  return dialogId !== SELF_DIALOG_ID && !dialogId.startsWith("dm-") && !dialogId.startsWith("dlg-");
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -289,14 +513,72 @@ function buildIntroMessage(author: string, text: string): ChatMessage {
   };
 }
 
-function getPreferredVoiceMimeType(): string | undefined {
-  const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+function getSupportedRecorderMimeType(candidates: string[]): string | undefined {
+  if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") {
+    return undefined;
+  }
+
   return candidates.find((value) => MediaRecorder.isTypeSupported(value));
 }
 
+function getPreferredVoiceMimeType(): string | undefined {
+  return getSupportedRecorderMimeType([
+    "audio/webm;codecs=opus",
+    "audio/ogg;codecs=opus",
+    "audio/webm",
+    "audio/mp4;codecs=mp4a.40.2",
+    "audio/mp4",
+    "audio/aac"
+  ]);
+}
+
 function getPreferredVideoMimeType(): string | undefined {
-  const candidates = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"];
-  return candidates.find((value) => MediaRecorder.isTypeSupported(value));
+  return getSupportedRecorderMimeType([
+    "video/webm;codecs=vp9,opus",
+    "video/webm;codecs=vp8,opus",
+    "video/webm",
+    "video/mp4;codecs=h264,aac",
+    "video/mp4"
+  ]);
+}
+
+function getMediaOriginHint(kind: "voice" | "video_note"): string | null {
+  if (typeof window === "undefined" || window.isSecureContext) {
+    return null;
+  }
+
+  const featureName = kind === "voice" ? "Голосовые" : "Кружки";
+  return `${featureName} работают только через HTTPS или localhost. Открой сайт на этом ноутбуке через localhost, а для телефона/друзей нужен HTTPS.`;
+}
+
+function getMediaUnsupportedHint(kind: "voice" | "video_note"): string {
+  const originHint = getMediaOriginHint(kind);
+  if (originHint) {
+    return originHint;
+  }
+
+  return kind === "voice"
+    ? "Этот браузер не умеет записывать голосовые"
+    : "Этот браузер не умеет записывать кружки";
+}
+
+function getMediaErrorHint(error: unknown, kind: "voice" | "video_note"): string {
+  const originHint = getMediaOriginHint(kind);
+  if (originHint) {
+    return originHint;
+  }
+
+  if (error instanceof DOMException) {
+    if (error.name === "NotAllowedError" || error.name === "SecurityError") {
+      return kind === "voice" ? "Разрешите доступ к микрофону" : "Разрешите доступ к камере и микрофону";
+    }
+
+    if (error.name === "NotFoundError" || error.name === "DevicesNotFoundError") {
+      return kind === "voice" ? "Микрофон не найден" : "Камера или микрофон не найдены";
+    }
+  }
+
+  return kind === "voice" ? "Не удалось включить микрофон" : "Не удалось включить камеру/микрофон";
 }
 
 function buildInitialDialogs(displayName: string): DialogItem[] {
@@ -585,8 +867,10 @@ function loadPersistedState(storageKey: string, displayName: string): PersistedC
 export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const storageKey = `${CHAT_STATE_KEY_PREFIX}_${user.id}`;
   const profileKey = `psugram_profile_meta_${user.id}`;
+  const customStickersKey = `${CUSTOM_STICKERS_KEY_PREFIX}_${user.id}`;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const stickerInputRef = useRef<HTMLInputElement | null>(null);
   const messageListRef = useRef<HTMLDivElement | null>(null);
   const messageRefs = useRef<Record<string, HTMLElement | null>>({});
   const draftInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -596,8 +880,10 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
   const voiceRecorderRef = useRef<MediaRecorder | null>(null);
   const voiceChunksRef = useRef<Blob[]>([]);
+  const voiceCancelOnStopRef = useRef(false);
   const videoRecorderRef = useRef<MediaRecorder | null>(null);
   const videoChunksRef = useRef<Blob[]>([]);
+  const videoCancelOnStopRef = useRef(false);
   const videoStreamRef = useRef<MediaStream | null>(null);
   const callStreamRef = useRef<MediaStream | null>(null);
 
@@ -627,6 +913,16 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [videoStartedAt, setVideoStartedAt] = useState<number | null>(null);
   const [recordingTick, setRecordingTick] = useState(0);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [activeStickerPackId, setActiveStickerPackId] = useState(STICKER_PACKS[0]?.id ?? "psu");
+  const [customStickers, setCustomStickers] = useState<StickerItem[]>(() => loadCustomStickers(customStickersKey));
+  const [recentStickerKeys, setRecentStickerKeys] = useState<string[]>(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(RECENT_STICKERS_KEY) ?? "[]");
+      return Array.isArray(parsed) ? parsed.filter((key): key is string => typeof key === "string").slice(0, 12) : [];
+    } catch {
+      return [];
+    }
+  });
   const [openedVideoNote, setOpenedVideoNote] = useState<OpenedVideoNote | null>(null);
   const [openedImage, setOpenedImage] = useState<OpenedImage | null>(null);
   const [chatProfileOpen, setChatProfileOpen] = useState(false);
@@ -645,7 +941,10 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [pinnedViewOpen, setPinnedViewOpen] = useState(false);
   const [activeCall, setActiveCall] = useState<ActiveCallState | null>(null);
   const [profileHandle, setProfileHandle] = useState(() => buildDefaultHandle(user.displayName, user.id));
-  const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null);
+  const [profileAvatarVersion, setProfileAvatarVersion] = useState(0);
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(() =>
+    user.avatarUrl ? resolveAvatarDisplayUrl(user.avatarUrl, 0) : null
+  );
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [profileModalSection, setProfileModalSection] = useState<ProfileModalSection>("profile");
   const [profileModalDialogId, setProfileModalDialogId] = useState<string>(SELF_DIALOG_ID);
@@ -655,10 +954,19 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [profileDraftStudentTicket, setProfileDraftStudentTicket] = useState("");
   const [profileVerified, setProfileVerified] = useState(false);
   const [uiHint, setUiHint] = useState<string>("");
+  const [userSearchResults, setUserSearchResults] = useState<SearchUser[]>([]);
+  const [userSearchLoading, setUserSearchLoading] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const stored = localStorage.getItem(THEME_KEY);
     return stored === "light" ? "light" : "dark";
   });
+  const [mobileView, setMobileView] = useState<MobileView>("chats");
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [createChatOpen, setCreateChatOpen] = useState(false);
+  const [createChatMode, setCreateChatMode] = useState<CreateChatMode>("GROUP");
+  const [createChatTitle, setCreateChatTitle] = useState("");
+  const [createChatFolderId, setCreateChatFolderId] = useState(initialActiveFolderId);
+  const [createChatSubmitting, setCreateChatSubmitting] = useState(false);
 
   const selectedDialog = useMemo(
     () => dialogs.find((item) => item.id === selectedDialogId) ?? dialogs.find((item) => item.id === SELF_DIALOG_ID) ?? null,
@@ -692,9 +1000,25 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   );
   const pinnedMessages = useMemo(() => selectedMessages.filter((message) => message.pinned), [selectedMessages]);
   const activePinnedMessage = pinnedMessages[pinnedMessages.length - 1] ?? null;
+  const allStickers = useMemo(() => [...STICKER_SET, ...customStickers], [customStickers]);
+  const recentStickers = useMemo(
+    () =>
+      recentStickerKeys
+        .map((key) => allStickers.find((sticker) => sticker.key === key) ?? null)
+        .filter((sticker): sticker is StickerItem => sticker !== null),
+    [allStickers, recentStickerKeys]
+  );
+  const activeStickerPack = STICKER_PACKS.find((pack) => pack.id === activeStickerPackId) ?? STICKER_PACKS[0];
+  const activeStickerItems =
+    activeStickerPackId === "custom"
+      ? customStickers
+      : activeStickerPack.stickers.map((sticker) => ({
+          ...sticker,
+          packId: activeStickerPack.id
+        }));
   const chatMediaItems = useMemo<ChatMediaItem[]>(() => {
     return selectedMessages
-      .map((message) => {
+      .map<ChatMediaItem | null>((message) => {
         if (message.kind === "file" && message.mediaUrl && message.mimeType?.startsWith("image/")) {
           return {
             id: message.id,
@@ -768,6 +1092,20 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   }, [theme]);
 
   useEffect(() => {
+    const updateViewportHeight = () => {
+      document.documentElement.style.setProperty("--psugram-viewport-height", `${window.innerHeight}px`);
+    };
+
+    updateViewportHeight();
+    window.addEventListener("resize", updateViewportHeight);
+    window.visualViewport?.addEventListener("resize", updateViewportHeight);
+    return () => {
+      window.removeEventListener("resize", updateViewportHeight);
+      window.visualViewport?.removeEventListener("resize", updateViewportHeight);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!token) {
       onLogout();
     }
@@ -778,7 +1116,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       const raw = localStorage.getItem(profileKey);
       if (!raw) {
         setProfileHandle(buildDefaultHandle(user.displayName, user.id));
-        setProfileAvatarUrl(null);
+        setProfileAvatarUrl(user.avatarUrl ? resolveAvatarDisplayUrl(user.avatarUrl, profileAvatarVersion) : null);
         return;
       }
 
@@ -792,16 +1130,22 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       const nextHandle = normalizeHandle(parsed.handle ?? "");
       const nextStudentTicket = normalizeStudentTicket(parsed.studentTicket ?? "");
       setProfileHandle(nextHandle || buildDefaultHandle(user.displayName, user.id));
-      setProfileAvatarUrl(typeof parsed.avatarUrl === "string" ? parsed.avatarUrl : null);
+      setProfileAvatarUrl(
+        user.avatarUrl
+          ? resolveAvatarDisplayUrl(user.avatarUrl, profileAvatarVersion)
+          : typeof parsed.avatarUrl === "string"
+            ? parsed.avatarUrl
+            : null
+      );
       setProfileStudentTicket(nextStudentTicket);
       setProfileVerified(Boolean(parsed.verified) || isVerifiedStudentTicket(nextStudentTicket));
     } catch {
       setProfileHandle(buildDefaultHandle(user.displayName, user.id));
-      setProfileAvatarUrl(null);
+      setProfileAvatarUrl(user.avatarUrl ? resolveAvatarDisplayUrl(user.avatarUrl, profileAvatarVersion) : null);
       setProfileStudentTicket("");
       setProfileVerified(false);
     }
-  }, [profileKey, user.displayName, user.id]);
+  }, [profileAvatarVersion, profileKey, user.avatarUrl, user.displayName, user.id]);
 
   useEffect(() => {
     try {
@@ -820,6 +1164,159 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   }, [activeFolderId, dialogs, folders, selectedDialogId, storageKey]);
 
   useEffect(() => {
+    let active = true;
+
+    async function loadChatsFromBackend() {
+      try {
+        const chats = await listBackendChats(token);
+        const dialogsFromBackend = await Promise.all(
+          chats.map(async (chat) => {
+            const messages = await listBackendMessages(token, chat.id);
+            return backendChatToDialog(chat, messages.map((message) => backendMessageToChatMessage(message, token)));
+          })
+        );
+
+        if (!active) {
+          return;
+        }
+
+        setDialogs((prev) => {
+          const selfDialog =
+            prev.find((dialog) => dialog.id === SELF_DIALOG_ID) ?? buildInitialDialogs(user.displayName)[0];
+          return [selfDialog, ...dialogsFromBackend];
+        });
+
+        setSelectedDialogId((prev) => {
+          if (prev === SELF_DIALOG_ID || dialogsFromBackend.some((dialog) => dialog.id === prev)) {
+            return prev;
+          }
+
+          return dialogsFromBackend[0]?.id ?? SELF_DIALOG_ID;
+        });
+      } catch {
+        if (active) {
+          setUiHint("Не удалось загрузить чаты из базы");
+        }
+      }
+    }
+
+    void loadChatsFromBackend();
+
+    return () => {
+      active = false;
+    };
+  }, [token, user.displayName]);
+
+  useEffect(() => {
+    if (!selectedDialogId || !isBackendDialogId(selectedDialogId)) {
+      return;
+    }
+
+    let active = true;
+
+    async function loadMessagesFromBackend() {
+      try {
+        const messages = await listBackendMessages(token, selectedDialogId);
+        if (!active) {
+          return;
+        }
+
+        setDialogs((prev) =>
+          prev.map((dialog) =>
+            dialog.id === selectedDialogId
+              ? updateDialogMetaFromMessages(dialog, messages.map((message) => backendMessageToChatMessage(message, token)))
+              : dialog
+          )
+        );
+      } catch {
+        if (active) {
+          setUiHint("Не удалось обновить сообщения из базы");
+        }
+      }
+    }
+
+    void loadMessagesFromBackend();
+
+    return () => {
+      active = false;
+    };
+  }, [selectedDialogId, token]);
+
+  useEffect(() => {
+    if (!selectedDialogId || !isBackendDialogId(selectedDialogId)) {
+      return;
+    }
+
+    let active = true;
+
+    async function refreshActiveMessages() {
+      try {
+        const messages = await listBackendMessages(token, selectedDialogId);
+        if (!active) {
+          return;
+        }
+
+        setDialogs((prev) =>
+          prev.map((dialog) =>
+            dialog.id === selectedDialogId
+              ? updateDialogMetaFromMessages(dialog, messages.map((message) => backendMessageToChatMessage(message, token)))
+              : dialog
+          )
+        );
+      } catch {
+        // Polling is a best-effort fallback until realtime is implemented.
+      }
+    }
+
+    const intervalId = window.setInterval(() => {
+      void refreshActiveMessages();
+    }, 3000);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, [selectedDialogId, token]);
+
+  useEffect(() => {
+    const query = search.trim();
+    if (query.length < 2) {
+      setUserSearchResults([]);
+      setUserSearchLoading(false);
+      return;
+    }
+
+    let active = true;
+    setUserSearchLoading(true);
+
+    async function findUsers() {
+      try {
+        const result = await searchUsers(token, query);
+        if (active) {
+          setUserSearchResults(result.users);
+        }
+      } catch {
+        if (active) {
+          setUserSearchResults([]);
+        }
+      } finally {
+        if (active) {
+          setUserSearchLoading(false);
+        }
+      }
+    }
+
+    const timeout = window.setTimeout(() => {
+      void findUsers();
+    }, 250);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, [search, token]);
+
+  useEffect(() => {
     localStorage.setItem(
       profileKey,
       JSON.stringify({
@@ -830,6 +1327,25 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       })
     );
   }, [profileAvatarUrl, profileHandle, profileKey, profileStudentTicket, profileVerified]);
+
+  useEffect(() => {
+    localStorage.setItem(RECENT_STICKERS_KEY, JSON.stringify(recentStickerKeys));
+  }, [recentStickerKeys]);
+
+  useEffect(() => {
+    localStorage.setItem(
+      customStickersKey,
+      JSON.stringify(
+        customStickers.map(({ key, symbol, title, fileName, mimeType }) => ({
+          key,
+          symbol,
+          title,
+          fileName,
+          mimeType
+        }))
+      )
+    );
+  }, [customStickers, customStickersKey]);
 
   useEffect(() => {
     if (!uiHint) {
@@ -1056,9 +1572,11 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   useEffect(() => {
     return () => {
       if (voiceRecorderRef.current?.state === "recording") {
+        voiceCancelOnStopRef.current = true;
         voiceRecorderRef.current.stop();
       }
       if (videoRecorderRef.current?.state === "recording") {
+        videoCancelOnStopRef.current = true;
         videoRecorderRef.current.stop();
       }
 
@@ -1086,13 +1604,42 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     };
   }, [recordingVideoNote]);
 
-  function submitCurrentDraft() {
+  async function submitCurrentDraft() {
     const text = draft.trim();
     if (!text || !selectedDialog) {
       return;
     }
 
     if (editingMessageId) {
+      if (isBackendDialogId(selectedDialog.id)) {
+        try {
+          const updated = await editBackendMessage(token, editingMessageId, text);
+          const nextMessage = backendMessageToChatMessage(updated, token);
+          setDialogs((prev) =>
+            prev.map((dialog) => {
+              if (dialog.id !== selectedDialog.id) {
+                return dialog;
+              }
+
+              const nextMessages = dialog.messages.map((message) =>
+                message.id === editingMessageId ? nextMessage : message
+              );
+              return updateDialogMetaFromMessages(dialog, nextMessages);
+            })
+          );
+          setUiHint("Сообщение изменено");
+        } catch (error) {
+          setUiHint(error instanceof Error ? error.message : "Не удалось изменить сообщение");
+          return;
+        }
+
+        setEditingMessageId(null);
+        setSelectedMessageId(null);
+        setDraft("");
+        setShowEmojiPicker(false);
+        return;
+      }
+
       setDialogs((prev) =>
         prev.map((dialog) => {
           if (dialog.id !== selectedDialog.id) {
@@ -1120,7 +1667,19 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       return;
     }
 
-    appendMessage(selectedDialog.id, buildTextMessage(text, replyDraft), text);
+    if (isBackendDialogId(selectedDialog.id)) {
+      try {
+        const created = await sendBackendMessage(token, selectedDialog.id, text, replyDraft?.id ?? null);
+        const message = backendMessageToChatMessage(created, token);
+        appendMessage(selectedDialog.id, message, getDialogSubtitleFromMessage(message));
+      } catch (error) {
+        setUiHint(error instanceof Error ? error.message : "Не удалось отправить сообщение");
+        return;
+      }
+    } else {
+      appendMessage(selectedDialog.id, buildTextMessage(text, replyDraft), text);
+    }
+
     setDraft("");
     setShowEmojiPicker(false);
     setReplyDraft(null);
@@ -1130,7 +1689,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   function handleDraftKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      submitCurrentDraft();
+      void submitCurrentDraft();
     }
   }
 
@@ -1203,7 +1762,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     };
   }
 
-  function buildStickerMessage(sticker: SystemEmoji, replyTo: MessageReplyDraft | null = null): ChatMessage {
+  function buildStickerMessage(sticker: StickerItem, replyTo: MessageReplyDraft | null = null): ChatMessage {
     return {
       id: `m-${Date.now()}`,
       author: user.displayName,
@@ -1215,7 +1774,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       fileName: sticker.title,
       fileSize: null,
       mediaUrl: null,
-      mimeType: null,
+      mimeType: sticker.mimeType ?? null,
       replyTo
     };
   }
@@ -1233,10 +1792,10 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
   function handleSend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    submitCurrentDraft();
+    void submitCurrentDraft();
   }
 
-  function handleDeleteMessage(messageId: string) {
+  async function handleDeleteMessage(messageId: string) {
     if (!selectedDialog) {
       return;
     }
@@ -1249,6 +1808,15 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     if (!message.mine) {
       setUiHint("Можно удалить только своё сообщение");
       return;
+    }
+
+    if (isBackendDialogId(selectedDialog.id)) {
+      try {
+        await deleteBackendMessage(token, messageId);
+      } catch (error) {
+        setUiHint(error instanceof Error ? error.message : "Не удалось удалить сообщение");
+        return;
+      }
     }
 
     setDialogs((prev) =>
@@ -1330,8 +1898,33 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     }, 0);
   }
 
-  function handleTogglePin(message: ChatMessage) {
+  async function handleTogglePin(message: ChatMessage) {
     if (!selectedDialog) {
+      return;
+    }
+
+    if (isBackendDialogId(selectedDialog.id)) {
+      try {
+        const updated = await toggleBackendMessagePin(token, message.id);
+        const nextMessage = backendMessageToChatMessage(updated, token);
+        setDialogs((prev) =>
+          prev.map((dialog) => {
+            if (dialog.id !== selectedDialog.id) {
+              return dialog;
+            }
+
+            return {
+              ...dialog,
+              messages: dialog.messages.map((item) => (item.id === message.id ? nextMessage : item))
+            };
+          })
+        );
+        setSelectedMessageId(message.id);
+        setMessageContextMenu(null);
+        setUiHint(nextMessage.pinned ? "Сообщение закреплено" : "Сообщение откреплено");
+      } catch (error) {
+        setUiHint(error instanceof Error ? error.message : "Не удалось изменить закреп");
+      }
       return;
     }
 
@@ -1360,8 +1953,33 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     setUiHint(nextPinned ? "Сообщение закреплено" : "Сообщение откреплено");
   }
 
-  function handleToggleReaction(messageId: string, emoji: string) {
+  async function handleToggleReaction(messageId: string, emoji: string) {
     if (!selectedDialog) {
+      return;
+    }
+
+    if (isBackendDialogId(selectedDialog.id)) {
+      try {
+        const updated = await toggleBackendMessageReaction(token, messageId, emoji);
+        const nextMessage = backendMessageToChatMessage(updated, token);
+        setDialogs((prev) =>
+          prev.map((dialog) => {
+            if (dialog.id !== selectedDialog.id) {
+              return dialog;
+            }
+
+            return {
+              ...dialog,
+              messages: dialog.messages.map((message) => (message.id === messageId ? nextMessage : message))
+            };
+          })
+        );
+      } catch (error) {
+        setUiHint(error instanceof Error ? error.message : "Не удалось поставить реакцию");
+      }
+
+      setSelectedMessageId(messageId);
+      setMessageContextMenu(null);
       return;
     }
 
@@ -1502,38 +2120,63 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     setUiHint(`Чат "${selectedDialog.title}" удалён`);
   }
 
-  function handleCreateChat() {
-    const candidate = window.prompt("Имя нового чата или группы", "");
-    if (!candidate) {
-      return;
-    }
+  async function handleCreateChat() {
+    setCreateChatMode("GROUP");
+    setCreateChatTitle("");
+    setCreateChatFolderId(folders.some((folder) => folder.id === activeFolderId) ? activeFolderId : "personal");
+    setCreateChatOpen(true);
+    setMobileView("chats");
+  }
 
-    const title = candidate.trim().slice(0, 40);
+  async function handleSubmitCreateChat(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    const title = createChatTitle.trim().slice(0, 40);
     if (title.length < 2) {
       setUiHint("Название должно быть минимум 2 символа");
       return;
     }
 
-    const createAsGroup = window.confirm("Создать как группу? Нажми OK для группы или Отмена для личного чата.");
-    const introMessage = createAsGroup
-      ? buildIntroMessage("PSUgram", `Группа "${title}" создана. Добавляйте участников и начинайте обсуждение.`)
-      : buildIntroMessage(title, "Новый диалог создан. Можно отправить первое сообщение.");
+    setCreateChatSubmitting(true);
+    try {
+      const created = await createBackendChat(token, title, createChatMode);
+      const nextDialog = {
+        ...backendChatToDialog(created, [
+        buildIntroMessage(
+          "PSUgram",
+          createChatMode === "GROUP"
+            ? `Группа "${title}" создана. Добавляйте участников и начинайте обсуждение.`
+            : `Чат "${title}" создан.`
+        )
+        ]),
+        folderId: folders.some((folder) => folder.id === createChatFolderId) ? createChatFolderId : "personal"
+      };
 
-    const nextDialog: DialogItem = {
-      id: `dlg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      folderId: activeFolderId,
-      type: createAsGroup ? "group" : "private",
-      title,
-      subtitle: createAsGroup ? "Новая группа" : "Новый чат",
-      initials: initials(title),
-      unread: 0,
-      lastTime: introMessage.time,
-      messages: [introMessage]
-    };
+      setDialogs((prev) => [nextDialog, ...prev.filter((dialog) => dialog.id !== nextDialog.id)]);
+      setSelectedDialogId(nextDialog.id);
+      setActiveFolderId(nextDialog.folderId);
+      setCreateChatOpen(false);
+      setCreateChatTitle("");
+      setMobileView("chat");
+      setUiHint(createChatMode === "GROUP" ? `Группа "${title}" создана` : `Чат "${title}" создан`);
+    } catch (error) {
+      setUiHint(error instanceof Error ? error.message : "Не удалось создать чат");
+    } finally {
+      setCreateChatSubmitting(false);
+    }
+  }
 
-    setDialogs((prev) => [nextDialog, ...prev]);
-    setSelectedDialogId(nextDialog.id);
-    setUiHint(createAsGroup ? `Группа "${title}" создана` : `Чат "${title}" создан`);
+  async function handleOpenUserSearchResult(result: SearchUser) {
+    try {
+      const chat = await openBackendDirectChat(token, result.id);
+      const nextDialog = backendChatToDialog(chat);
+      setDialogs((prev) => [nextDialog, ...prev.filter((dialog) => dialog.id !== nextDialog.id)]);
+      setSelectedDialogId(nextDialog.id);
+      setSearch("");
+      setUserSearchResults([]);
+      setUiHint(`Чат с ${result.displayName} открыт`);
+    } catch (error) {
+      setUiHint(error instanceof Error ? error.message : "Не удалось открыть чат");
+    }
   }
 
   function handleEmojiToggle() {
@@ -1650,15 +2293,72 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     draftInputRef.current?.focus();
   }
 
-  function handleStickerSelect(sticker: SystemEmoji) {
+  async function handleStickerSelect(sticker: StickerItem) {
     if (!selectedDialog) {
       return;
     }
 
-    appendMessage(selectedDialog.id, buildStickerMessage(sticker, replyDraft), `Стикер ${sticker.symbol}`);
+    setRecentStickerKeys((prev) => [sticker.key, ...prev.filter((key) => key !== sticker.key)].slice(0, 12));
+
+    if (isBackendDialogId(selectedDialog.id)) {
+      try {
+        const created =
+          sticker.custom && sticker.symbol.startsWith("data:image/")
+            ? await uploadBackendAttachment(token, selectedDialog.id, dataUrlToBlob(sticker.symbol), {
+                fileName: sticker.fileName ?? `${sticker.key}.png`,
+                messageType: "sticker",
+                originalMimeType: sticker.mimeType ?? "image/png"
+              })
+            : await sendBackendMessage(token, selectedDialog.id, sticker.symbol, replyDraft?.id ?? null, "sticker");
+        const message = backendMessageToChatMessage(created, token);
+        appendMessage(selectedDialog.id, message, getDialogSubtitleFromMessage(message));
+      } catch (error) {
+        setUiHint(error instanceof Error ? error.message : "Не удалось отправить стикер");
+        return;
+      }
+    } else {
+      appendMessage(selectedDialog.id, buildStickerMessage(sticker, replyDraft), `Стикер ${sticker.symbol}`);
+    }
+
     setShowEmojiPicker(false);
     setReplyDraft(null);
     setSelectedMessageId(null);
+  }
+
+  async function handleCustomStickerSelected(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) {
+      return;
+    }
+    if (!file.type.startsWith("image/")) {
+      setUiHint("Выберите изображение");
+      return;
+    }
+    if (file.size > CUSTOM_STICKER_MAX_BYTES) {
+      setUiHint("Стикер должен быть до 1 MB");
+      return;
+    }
+
+    try {
+      const dataUrl = await fileToDataUrl(file);
+      const title = file.name.replace(/\.[^.]+$/, "").trim() || "Мой стикер";
+      const sticker: StickerItem = {
+        key: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        symbol: dataUrl,
+        title,
+        packId: "custom",
+        fileName: file.name || "sticker.png",
+        mimeType: file.type || "image/png",
+        custom: true
+      };
+
+      setCustomStickers((prev) => [sticker, ...prev].slice(0, 24));
+      setActiveStickerPackId("custom");
+      setUiHint("Стикер добавлен");
+    } catch {
+      setUiHint("Не удалось добавить стикер");
+    }
   }
 
   function getAudioProgress(audio: HTMLAudioElement, fallbackDurationSec: number | null): number {
@@ -1787,11 +2487,27 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     fileInputRef.current?.click();
   }
 
-  function handleFileSelected(event: ChangeEvent<HTMLInputElement>) {
+  async function handleFileSelected(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
 
     if (!file || !selectedDialog) {
+      return;
+    }
+
+    if (isBackendDialogId(selectedDialog.id)) {
+      try {
+        const created = await uploadBackendAttachment(token, selectedDialog.id, file, {
+          fileName: file.name,
+          messageType: file.type.startsWith("image/") ? "image" : "file",
+          originalMimeType: file.type || null
+        });
+        const message = backendMessageToChatMessage(created, token);
+        appendMessage(selectedDialog.id, message, getDialogSubtitleFromMessage(message));
+        setUiHint(`Файл отправлен: ${file.name}`);
+      } catch (error) {
+        setUiHint(error instanceof Error ? error.message : "Не удалось отправить файл");
+      }
       return;
     }
 
@@ -1829,13 +2545,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     }
 
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      setUiHint("Голосовые не поддерживаются в этом браузере");
+      setUiHint(getMediaUnsupportedHint("voice"));
       return;
     }
 
     if (recordingVoice) {
-      setUiHint("Обработка голосового...");
-      voiceRecorderRef.current?.stop();
+      stopVoiceRecording(true);
       return;
     }
 
@@ -1847,6 +2562,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       const startedAt = Date.now();
 
       voiceChunksRef.current = [];
+      voiceCancelOnStopRef.current = false;
       voiceRecorderRef.current = recorder;
       setRecordingVoice(true);
       setVoiceStartedAt(startedAt);
@@ -1861,11 +2577,18 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       recorder.onstop = async () => {
         const elapsedSec = Math.max(1, Math.floor((Date.now() - startedAt) / 1000));
         const chunks = [...voiceChunksRef.current];
+        const cancelled = voiceCancelOnStopRef.current;
         voiceChunksRef.current = [];
+        voiceCancelOnStopRef.current = false;
         voiceRecorderRef.current = null;
         setRecordingVoice(false);
         setVoiceStartedAt(null);
         stream.getTracks().forEach((track) => track.stop());
+
+        if (cancelled) {
+          setUiHint("Голосовое отменено");
+          return;
+        }
 
         if (chunks.length === 0) {
           setUiHint("Голосовое пустое");
@@ -1873,6 +2596,25 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         }
 
         const blob = new Blob(chunks, { type: recorder.mimeType || mimeType || "audio/webm" });
+        const fileName = `voice-${Date.now()}.webm`;
+
+        if (isBackendDialogId(dialogId)) {
+          try {
+            const created = await uploadBackendAttachment(token, dialogId, blob, {
+              fileName,
+              messageType: "voice",
+              durationSec: elapsedSec,
+              originalMimeType: blob.type || "audio/webm"
+            });
+            const message = backendMessageToChatMessage(created, token);
+            appendMessage(dialogId, message, getDialogSubtitleFromMessage(message));
+            setUiHint("Голосовое отправлено");
+          } catch (error) {
+            setUiHint(error instanceof Error ? error.message : "Не удалось отправить голосовое");
+          }
+          return;
+        }
+
         const mediaUrl = URL.createObjectURL(blob);
 
         const message: ChatMessage = {
@@ -1883,7 +2625,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           text: "",
           time: nowTime(),
           durationSec: elapsedSec,
-          fileName: `voice-${Date.now()}.webm`,
+          fileName,
           fileSize: blob.size,
           mediaUrl,
           mimeType: blob.type || "audio/webm"
@@ -1894,11 +2636,28 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       };
 
       recorder.start();
-    } catch {
+    } catch (error) {
       setRecordingVoice(false);
       setVoiceStartedAt(null);
-      setUiHint("Не удалось включить микрофон");
+      setUiHint(getMediaErrorHint(error, "voice"));
     }
+  }
+
+  function stopVoiceRecording(shouldSend: boolean) {
+    const recorder = voiceRecorderRef.current;
+    voiceCancelOnStopRef.current = !shouldSend;
+
+    if (recorder && recorder.state !== "inactive") {
+      setUiHint(shouldSend ? "Обработка голосового..." : "Голосовое отменено");
+      recorder.stop();
+      return;
+    }
+
+    voiceChunksRef.current = [];
+    voiceRecorderRef.current = null;
+    setRecordingVoice(false);
+    setVoiceStartedAt(null);
+    setUiHint(shouldSend ? "Голосовое пустое" : "Голосовое отменено");
   }
 
   async function handleVideoNoteToggle() {
@@ -1917,13 +2676,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     }
 
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      setUiHint("Кружки не поддерживаются в этом браузере");
+      setUiHint(getMediaUnsupportedHint("video_note"));
       return;
     }
 
     if (recordingVideoNote) {
-      setUiHint("Обработка кружка...");
-      videoRecorderRef.current?.stop();
+      stopVideoNoteRecording(true);
       return;
     }
 
@@ -1945,6 +2703,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       videoStreamRef.current = stream;
       videoRecorderRef.current = recorder;
       videoChunksRef.current = [];
+      videoCancelOnStopRef.current = false;
       setRecordingVideoNote(true);
       setVideoStartedAt(startedAt);
       setUiHint("Идёт запись кружка");
@@ -1958,13 +2717,20 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       recorder.onstop = async () => {
         const elapsedSec = Math.max(1, Math.floor((Date.now() - startedAt) / 1000));
         const chunks = [...videoChunksRef.current];
+        const cancelled = videoCancelOnStopRef.current;
 
         videoChunksRef.current = [];
+        videoCancelOnStopRef.current = false;
         videoRecorderRef.current = null;
         setRecordingVideoNote(false);
         setVideoStartedAt(null);
         videoStreamRef.current?.getTracks().forEach((track) => track.stop());
         videoStreamRef.current = null;
+
+        if (cancelled) {
+          setUiHint("Кружок отменён");
+          return;
+        }
 
         if (chunks.length === 0) {
           setUiHint("Кружок пустой");
@@ -1972,6 +2738,25 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         }
 
         const blob = new Blob(chunks, { type: recorder.mimeType || mimeType || "video/webm" });
+        const fileName = `circle-${Date.now()}.webm`;
+
+        if (isBackendDialogId(dialogId)) {
+          try {
+            const created = await uploadBackendAttachment(token, dialogId, blob, {
+              fileName,
+              messageType: "video_note",
+              durationSec: elapsedSec,
+              originalMimeType: blob.type || "video/webm"
+            });
+            const message = backendMessageToChatMessage(created, token);
+            appendMessage(dialogId, message, getDialogSubtitleFromMessage(message));
+            setUiHint("Кружок отправлен");
+          } catch (error) {
+            setUiHint(error instanceof Error ? error.message : "Не удалось отправить кружок");
+          }
+          return;
+        }
+
         const mediaUrl = URL.createObjectURL(blob);
 
         const message: ChatMessage = {
@@ -1982,7 +2767,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           text: "",
           time: nowTime(),
           durationSec: elapsedSec,
-          fileName: `circle-${Date.now()}.webm`,
+          fileName,
           fileSize: blob.size,
           mediaUrl,
           mimeType: blob.type || "video/webm"
@@ -1993,11 +2778,30 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       };
 
       recorder.start();
-    } catch {
+    } catch (error) {
       setRecordingVideoNote(false);
       setVideoStartedAt(null);
-      setUiHint("Не удалось включить камеру/микрофон");
+      setUiHint(getMediaErrorHint(error, "video_note"));
     }
+  }
+
+  function stopVideoNoteRecording(shouldSend: boolean) {
+    const recorder = videoRecorderRef.current;
+    videoCancelOnStopRef.current = !shouldSend;
+
+    if (recorder && recorder.state !== "inactive") {
+      setUiHint(shouldSend ? "Обработка кружка..." : "Кружок отменён");
+      recorder.stop();
+      return;
+    }
+
+    videoChunksRef.current = [];
+    videoRecorderRef.current = null;
+    videoStreamRef.current?.getTracks().forEach((track) => track.stop());
+    videoStreamRef.current = null;
+    setRecordingVideoNote(false);
+    setVideoStartedAt(null);
+    setUiHint(shouldSend ? "Кружок пустой" : "Кружок отменён");
   }
 
   function openProfileModal(section: ProfileModalSection) {
@@ -2109,21 +2913,6 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     );
   }
 
-  async function fileToDataUrl(file: File): Promise<string> {
-    return await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") {
-          resolve(reader.result);
-          return;
-        }
-        reject(new Error("Cannot read file"));
-      };
-      reader.onerror = () => reject(reader.error ?? new Error("Cannot read file"));
-      reader.readAsDataURL(file);
-    });
-  }
-
   async function handleAvatarSelected(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -2131,9 +2920,22 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       return;
     }
 
-    const dataUrl = await fileToDataUrl(file);
-    setProfileAvatarUrl(dataUrl);
-    setUiHint("Фото профиля обновлено");
+    if (!file.type.startsWith("image/")) {
+      setUiHint("Выберите изображение");
+      return;
+    }
+
+    try {
+      const previewUrl = await fileToDataUrl(file);
+      setProfileAvatarUrl(previewUrl);
+      const result = await uploadMyAvatar(token, file);
+      const nextAvatarVersion = Date.now();
+      setProfileAvatarVersion(nextAvatarVersion);
+      onUserUpdate(result.user);
+      setUiHint("Фото профиля обновлено");
+    } catch (error) {
+      setUiHint(error instanceof Error ? error.message : "Не удалось обновить фото");
+    }
   }
 
   function handleAddFolder() {
@@ -2327,11 +3129,16 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     }
 
     if (message.kind === "sticker") {
+      const stickerSource = message.mediaUrl ?? (isImageSticker(message.text) ? message.text : null);
       return (
         <>
           {replyBlock}
           <div className="sticker-message" title={message.fileName ?? "Стикер"}>
-            {message.text}
+            {stickerSource ? (
+              <img src={stickerSource} alt={message.fileName ?? "Стикер"} className="sticker-image" />
+            ) : (
+              message.text
+            )}
           </div>
         </>
       );
@@ -2404,7 +3211,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             className={reaction.reactedByMe ? "active" : ""}
             onClick={(event) => {
               event.stopPropagation();
-              handleToggleReaction(message.id, reaction.emoji);
+              void handleToggleReaction(message.id, reaction.emoji);
             }}
             aria-label={`Реакция ${reaction.emoji}`}
           >
@@ -2429,16 +3236,139 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const openedVideoNoteProgressPercent = `${Math.round(openedVideoNoteProgress * 100)}%`;
 
   return (
-    <div className="messenger-layout">
+    <div className={`messenger-layout mobile-view-${mobileView}`}>
       <section className="dialog-column">
         <div className="dialogs-head">
-          <h2>Чаты</h2>
-          <button className="icon-button" type="button" onClick={handleCreateChat} aria-label="Создать чат">
+          <div className="mobile-brand">
+            <span className="mobile-brand-avatar">{renderDialogAvatar(initials(user.displayName), SELF_DIALOG_ID)}</span>
+            <h2>Psugram</h2>
+          </div>
+          <div className="dialogs-head-actions">
+            <button
+              className="icon-button mobile-search-toggle"
+              type="button"
+              onClick={() => {
+                setMobileSearchOpen((prev) => !prev);
+                setMobileView("chats");
+              }}
+              aria-label="Поиск"
+            >
+              <img src={searchIcon} alt="" className="header-tool-icon" />
+            </button>
+            <button
+              className="icon-button create-chat-trigger"
+              type="button"
+              onClick={() => {
+                void handleCreateChat();
+                setMobileView("chats");
+              }}
+              aria-label="Создать чат"
+            >
+              <span aria-hidden="true">+</span>
+              <strong>Новый чат</strong>
+            </button>
+          </div>
+        </div>
+
+        <div className="mobile-panel mobile-contacts-panel">
+          <div className="mobile-panel-head">
+            <h2>Контакты</h2>
+            <button className="icon-button" type="button" onClick={() => setMobileSearchOpen((prev) => !prev)}>
+              <img src={searchIcon} alt="" className="header-tool-icon" />
+            </button>
+          </div>
+          <label className="search-box mobile-panel-search">
+            <input
+              placeholder="Найти контакт"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </label>
+          <div className="mobile-contact-list">
+            {dialogs
+              .filter((item) => item.type === "private")
+              .filter((item) => {
+                const q = search.trim().toLowerCase();
+                return !q || item.title.toLowerCase().includes(q) || item.subtitle.toLowerCase().includes(q);
+              })
+              .map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="dialog-item"
+                  onClick={() => {
+                    setSelectedDialogId(item.id);
+                    setMobileView("chat");
+                  }}
+                >
+                  <span className="dialog-avatar">{renderDialogAvatar(item.initials, item.id)}</span>
+                  <span className="dialog-copy">
+                    <span className="dialog-title-row">
+                      <strong>{item.id === SELF_DIALOG_ID ? renderNameWithBadge(item.title, profileVerified) : item.title}</strong>
+                      <time>{item.lastTime}</time>
+                    </span>
+                    <span className="dialog-subtitle-row">
+                      <small>{item.type === "group" ? "Группа" : item.subtitle}</small>
+                    </span>
+                  </span>
+                </button>
+              ))}
+          </div>
+        </div>
+
+        <div className="mobile-panel mobile-settings-panel">
+          <div className="mobile-panel-head">
+            <h2>Настройки</h2>
+          </div>
+          <div className="mobile-settings-list">
+            <button type="button" className={theme === "dark" ? "active" : ""} onClick={() => setTheme("dark")}>
+              Тёмная тема
+            </button>
+            <button type="button" className={theme === "light" ? "active" : ""} onClick={() => setTheme("light")}>
+              Светлая тема
+            </button>
+            <button type="button" onClick={handleProfileSettings}>
+              Редактировать профиль
+            </button>
+            <button type="button" className="danger" onClick={onLogout}>
+              Выйти
+            </button>
+          </div>
+        </div>
+
+        <div className="mobile-panel mobile-profile-panel">
+          <div className="mobile-profile-hero">
+            <span className="dialog-avatar self">{renderDialogAvatar(initials(user.displayName), SELF_DIALOG_ID)}</span>
+            <h2>{renderNameWithBadge(user.displayName, profileVerified)}</h2>
+            <p>{maskPhone(user.login)}</p>
+          </div>
+          <div className="mobile-profile-actions">
+            <button type="button" onClick={() => avatarInputRef.current?.click()}>
+              Сменить фото
+            </button>
+            <button type="button" onClick={handleRename}>
+              Имя и ID
+            </button>
+            <button type="button" onClick={handleProfileSettings}>
+              Настройки
+            </button>
+          </div>
+        </div>
+
+        <div className="desktop-create-button">
+          <button
+            className="icon-button"
+            type="button"
+            onClick={() => {
+              void handleCreateChat();
+            }}
+            aria-label="Создать чат"
+          >
             +
           </button>
         </div>
 
-        <label className="search-box">
+        <label className={`search-box chat-list-search ${mobileSearchOpen ? "mobile-open" : ""}`}>
           <input
             placeholder="Найти или начать беседу"
             value={search}
@@ -2463,6 +3393,35 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         </div>
 
         <div className="dialog-list">
+          {search.trim().length >= 2 ? (
+            <div className="user-search-block">
+              <span className="user-search-title">
+                {userSearchLoading ? "Ищу людей..." : userSearchResults.length > 0 ? "Люди" : "Люди не найдены"}
+              </span>
+              {userSearchResults.map((result) => (
+                <button
+                  key={result.id}
+                  type="button"
+                  className="dialog-item user-search-result"
+                  onClick={() => {
+                    void handleOpenUserSearchResult(result);
+                  }}
+                >
+                  <span className="dialog-avatar">{initials(result.displayName)}</span>
+                  <span className="dialog-copy">
+                    <span className="dialog-title-row">
+                      <strong>{result.displayName}</strong>
+                      <time>{result.tag}</time>
+                    </span>
+                    <span className="dialog-subtitle-row">
+                      <small>Открыть личный чат</small>
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+
           {filteredDialogs.length === 0 ? (
             <p className="empty-list">В этой папке пока нет чатов</p>
           ) : null}
@@ -2472,7 +3431,10 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               key={item.id}
               className={`dialog-item ${selectedDialog?.id === item.id ? "active" : ""}`}
               type="button"
-              onClick={() => setSelectedDialogId(item.id)}
+              onClick={() => {
+                setSelectedDialogId(item.id);
+                setMobileView("chat");
+              }}
             >
               <span className="dialog-avatar">{renderDialogAvatar(item.initials, item.id)}</span>
               <span className="dialog-copy">
@@ -2490,7 +3452,14 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         </div>
 
         <div className="current-user-panel">
-          <button className="current-user-box" type="button" onClick={() => setSelectedDialogId(SELF_DIALOG_ID)}>
+          <button
+            className="current-user-box"
+            type="button"
+            onClick={() => {
+              setSelectedDialogId(SELF_DIALOG_ID);
+              setMobileView("chat");
+            }}
+          >
             <span className="dialog-avatar self">{renderDialogAvatar(initials(user.displayName), SELF_DIALOG_ID)}</span>
             <span>
               <strong>{renderNameWithBadge(user.displayName, profileVerified)}</strong>
@@ -2506,6 +3475,41 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             </button>
           </div>
         </div>
+
+        <nav className="mobile-tabbar" aria-label="Основные разделы">
+          <button
+            type="button"
+            className={mobileView === "chats" || mobileView === "chat" ? "active" : ""}
+            onClick={() => setMobileView("chats")}
+          >
+            <span>●</span>
+            Чаты
+          </button>
+          <button
+            type="button"
+            className={mobileView === "contacts" ? "active" : ""}
+            onClick={() => setMobileView("contacts")}
+          >
+            <span>◎</span>
+            Контакты
+          </button>
+          <button
+            type="button"
+            className={mobileView === "settings" ? "active" : ""}
+            onClick={() => setMobileView("settings")}
+          >
+            <span>⚙</span>
+            Настройки
+          </button>
+          <button
+            type="button"
+            className={mobileView === "profile" ? "active" : ""}
+            onClick={() => setMobileView("profile")}
+          >
+            <span className="mobile-tab-avatar">{renderDialogAvatar(initials(user.displayName), SELF_DIALOG_ID)}</span>
+            Профиль
+          </button>
+        </nav>
       </section>
 
       <section className="chat-composite">
@@ -2552,11 +3556,21 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 >
                   Остановить и отправить
                 </button>
+                <button
+                  type="button"
+                  className="circle-cancel-button"
+                  onClick={() => stopVideoNoteRecording(false)}
+                >
+                  Отменить
+                </button>
               </div>
             </div>
           ) : null}
 
           <header className="chat-head">
+            <button type="button" className="mobile-chat-back" onClick={() => setMobileView("chats")} aria-label="Назад к чатам">
+              ‹
+            </button>
             <button type="button" className="chat-title-button" onClick={handleOpenChatProfile}>
               <span className="chat-head-avatar">
                 {selectedDialog ? renderDialogAvatar(selectedDialog.initials, selectedDialog.id) : initials(user.displayName)}
@@ -2656,7 +3670,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           ) : null}
 
           <div className="chat-stream" onWheel={handleChatWheel}>
-            <div ref={messageListRef} className="message-list">
+            <div ref={messageListRef} className={`message-list ${pinnedViewOpen ? "pinned-mode" : ""}`}>
               {pinnedViewOpen ? (
                 <div className="pinned-message-view">
                   <div className="pinned-view-head">
@@ -2739,7 +3753,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 </button>
                 <button
                   type="button"
-                  aria-label="Голос"
+                  aria-label={recordingVoice ? "Остановить и отправить голосовое" : "Голос"}
                   className={recordingVoice ? "recording" : ""}
                   onClick={() => {
                     void handleVoiceToggle();
@@ -2750,7 +3764,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 </button>
                 <button
                   type="button"
-                  aria-label="Кружок"
+                  aria-label={recordingVideoNote ? "Остановить и отправить кружок" : "Кружок"}
                   className={recordingVideoNote ? "recording" : ""}
                   onClick={() => {
                     void handleVideoNoteToggle();
@@ -2767,19 +3781,67 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                     <p className="emoji-section-title">Эмодзи</p>
                     <EmojiPicker emojis={EMOJI_SET} onSelect={handleEmojiSelect} />
                     <p className="emoji-section-title">Стикеры</p>
+                    <div className="sticker-pack-tabs" role="tablist" aria-label="Наборы стикеров">
+                      {recentStickers.length > 0 ? (
+                        <button
+                          type="button"
+                          className={activeStickerPackId === "recent" ? "active" : ""}
+                          onClick={() => setActiveStickerPackId("recent")}
+                          aria-label="Недавние стикеры"
+                        >
+                          🕘
+                        </button>
+                      ) : null}
+                      {STICKER_PACKS.map((pack) => (
+                        <button
+                          key={pack.id}
+                          type="button"
+                          className={activeStickerPackId === pack.id ? "active" : ""}
+                          onClick={() => setActiveStickerPackId(pack.id)}
+                          aria-label={pack.title}
+                        >
+                          {pack.icon}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        className={activeStickerPackId === "custom" ? "active" : ""}
+                        onClick={() => setActiveStickerPackId("custom")}
+                        aria-label="Мои стикеры"
+                      >
+                        ＋
+                      </button>
+                    </div>
+                    {activeStickerPackId === "custom" ? (
+                      <button type="button" className="sticker-add-button" onClick={() => stickerInputRef.current?.click()}>
+                        ＋ Добавить стикер
+                      </button>
+                    ) : null}
                     <div className="sticker-grid">
-                      {STICKER_SET.map((sticker) => (
+                      {(activeStickerPackId === "recent" ? recentStickers : activeStickerItems).map((sticker) => (
                         <button
                           key={sticker.key}
                           type="button"
                           className="sticker-button"
                           title={sticker.title}
-                          onClick={() => handleStickerSelect(sticker)}
+                          onClick={() => {
+                            void handleStickerSelect(sticker);
+                          }}
                         >
-                          {sticker.symbol}
+                          {isImageSticker(sticker.symbol) ? (
+                            <img src={sticker.symbol} alt={sticker.title} className="sticker-thumb" />
+                          ) : (
+                            sticker.symbol
+                          )}
                         </button>
                       ))}
                     </div>
+                    {activeStickerPackId === "recent" && recentStickers.length === 0 ? (
+                      <p className="sticker-empty">Недавних стикеров пока нет</p>
+                    ) : null}
+                    {activeStickerPackId === "custom" && customStickers.length === 0 ? (
+                      <p className="sticker-empty">Добавь PNG, JPG, WEBP или GIF</p>
+                    ) : null}
                   </div>
                 ) : null}
 
@@ -2808,10 +3870,40 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           </div>
 
           {(recordingVoice || recordingVideoNote) && (
-            <div className="ui-hint">
-              {recordingVoice
-                ? `Запись голосового: ${formatDuration(liveVoiceDuration)}`
-                : `Запись кружка: ${formatDuration(liveVideoDuration)}`}
+            <div className="recording-status-bar" role="status" aria-live="polite">
+              <span>
+                {recordingVoice
+                  ? `Запись голосового: ${formatDuration(liveVoiceDuration)}`
+                  : `Запись кружка: ${formatDuration(liveVideoDuration)}`}
+              </span>
+              <div className="recording-status-actions">
+                <button
+                  type="button"
+                  className="recording-cancel-button"
+                  onClick={() => {
+                    if (recordingVoice) {
+                      stopVoiceRecording(false);
+                      return;
+                    }
+                    stopVideoNoteRecording(false);
+                  }}
+                >
+                  Отменить
+                </button>
+                <button
+                  type="button"
+                  className="recording-send-button"
+                  onClick={() => {
+                    if (recordingVoice) {
+                      stopVoiceRecording(true);
+                      return;
+                    }
+                    stopVideoNoteRecording(true);
+                  }}
+                >
+                  Отправить
+                </button>
+              </div>
             </div>
           )}
 
@@ -2900,7 +3992,9 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                     key={emoji}
                     type="button"
                     className="context-reaction-button"
-                    onClick={() => handleToggleReaction(contextMenuMessage.id, emoji)}
+                    onClick={() => {
+                      void handleToggleReaction(contextMenuMessage.id, emoji);
+                    }}
                     aria-label={`Поставить реакцию ${emoji}`}
                   >
                     {emoji}
@@ -2913,7 +4007,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               <button type="button" onClick={() => void handleCopyMessageText(contextMenuMessage)}>
                 Копировать текст
               </button>
-              <button type="button" onClick={() => handleTogglePin(contextMenuMessage)}>
+              <button
+                type="button"
+                onClick={() => {
+                  void handleTogglePin(contextMenuMessage);
+                }}
+              >
                 {contextMenuMessage.pinned ? "Открепить" : "Закрепить"}
               </button>
               <button type="button" onClick={() => handleStartEdit(contextMenuMessage)}>
@@ -2923,7 +4022,13 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 Переслать
               </button>
               {contextMenuMessage.mine ? (
-                <button type="button" className="danger" onClick={() => handleDeleteMessage(contextMenuMessage.id)}>
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() => {
+                    void handleDeleteMessage(contextMenuMessage.id);
+                  }}
+                >
                   Удалить
                 </button>
               ) : null}
@@ -2933,12 +4038,81 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
       </section>
 
+      {createChatOpen ? (
+        <div className="create-chat-backdrop" onClick={() => setCreateChatOpen(false)}>
+          <form className="create-chat-card" onSubmit={handleSubmitCreateChat} onClick={(event) => event.stopPropagation()}>
+            <div className="create-chat-head">
+              <h3>Новый чат</h3>
+              <button type="button" className="icon-button" onClick={() => setCreateChatOpen(false)} aria-label="Закрыть">
+                ✕
+              </button>
+            </div>
+
+            <div className="create-chat-switch" role="tablist" aria-label="Тип чата">
+              <button
+                type="button"
+                className={createChatMode === "DIRECT" ? "active" : ""}
+                onClick={() => setCreateChatMode("DIRECT")}
+              >
+                Чат
+              </button>
+              <button
+                type="button"
+                className={createChatMode === "GROUP" ? "active" : ""}
+                onClick={() => setCreateChatMode("GROUP")}
+              >
+                Группа
+              </button>
+            </div>
+
+            <label className="create-chat-field">
+              <span>{createChatMode === "GROUP" ? "Название группы" : "Название чата"}</span>
+              <input
+                autoFocus
+                value={createChatTitle}
+                onChange={(event) => setCreateChatTitle(event.target.value)}
+                placeholder={createChatMode === "GROUP" ? "Например: ПГУ 2 курс" : "Например: Заметки проекта"}
+                maxLength={40}
+              />
+            </label>
+
+            <label className="create-chat-field">
+              <span>Папка</span>
+              <select value={createChatFolderId} onChange={(event) => setCreateChatFolderId(event.target.value)}>
+                {folders.map((folder) => (
+                  <option key={folder.id} value={folder.id}>
+                    {folder.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="create-chat-actions">
+              <button type="button" onClick={() => setCreateChatOpen(false)}>
+                Отмена
+              </button>
+              <button type="submit" disabled={createChatSubmitting || createChatTitle.trim().length < 2}>
+                {createChatSubmitting ? "Создаю..." : "Создать"}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
       <input
         ref={avatarInputRef}
         type="file"
         accept="image/*"
         className="hidden-file-input"
         onChange={handleAvatarSelected}
+      />
+
+      <input
+        ref={stickerInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        className="hidden-file-input"
+        onChange={handleCustomStickerSelected}
       />
 
       {chatProfileOpen && selectedDialog ? (

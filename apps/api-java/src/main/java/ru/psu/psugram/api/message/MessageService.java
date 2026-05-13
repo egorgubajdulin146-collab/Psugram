@@ -1,9 +1,25 @@
 package ru.psu.psugram.api.message;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import ru.psu.psugram.api.auth.UserAccount;
 import ru.psu.psugram.api.chat.ChatDialog;
 import ru.psu.psugram.api.chat.ChatService;
@@ -11,19 +27,34 @@ import ru.psu.psugram.api.shared.error.ApiException;
 
 @Service
 public class MessageService {
+  private static final TypeReference<LinkedHashMap<String, List<String>>> REACTIONS_TYPE = new TypeReference<>() {
+  };
+  private static final Set<String> ATTACHMENT_KINDS = Set.of("file", "voice", "video_note", "sticker");
+  private static final Set<String> TEXT_KINDS = Set.of("text", "sticker");
+  private static final long MAX_ATTACHMENT_BYTES = 25L * 1024L * 1024L;
+
   private final ChatService chatService;
   private final ChatMessageRepository messages;
+  private final ObjectMapper objectMapper;
+  private final Path attachmentStorageDir;
 
-  public MessageService(ChatService chatService, ChatMessageRepository messages) {
+  public MessageService(
+    ChatService chatService,
+    ChatMessageRepository messages,
+    ObjectMapper objectMapper,
+    @Value("${psugram.uploads.message-attachments-dir:./data/message-attachments}") String attachmentStorageDir
+  ) {
     this.chatService = chatService;
     this.messages = messages;
+    this.objectMapper = objectMapper;
+    this.attachmentStorageDir = Path.of(attachmentStorageDir).toAbsolutePath().normalize();
   }
 
   @Transactional(readOnly = true)
   public List<MessageDto> list(UserAccount user, String chatId) {
     ChatDialog chat = chatService.requireMemberChat(chatId, user);
     return messages.findByChatOrderByCreatedAtAsc(chat).stream()
-      .map((message) -> MessageDto.from(message, user.getId()))
+      .map((message) -> toDto(message, user))
       .toList();
   }
 
@@ -37,7 +68,7 @@ public class MessageService {
 
     return messages.searchByChatAndText(chat, q).stream()
       .limit(50)
-      .map((message) -> MessageDto.from(message, user.getId()))
+      .map((message) -> toDto(message, user))
       .toList();
   }
 
@@ -48,17 +79,85 @@ public class MessageService {
       chat,
       user,
       request.text().trim(),
-      request.replyToMessageId()
+      request.replyToMessageId(),
+      normalizeTextKind(request.kind())
     ));
 
-    return MessageDto.from(message, user.getId());
+    return toDto(message, user);
+  }
+
+  @Transactional
+  public MessageDto uploadAttachment(
+    UserAccount user,
+    String chatId,
+    MultipartFile file,
+    String requestedKind,
+    Double durationSec
+  ) {
+    ChatDialog chat = chatService.requireMemberChat(chatId, user);
+    if (file == null || file.isEmpty()) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Файл пустой");
+    }
+    if (file.getSize() > MAX_ATTACHMENT_BYTES) {
+      throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "Файл слишком большой");
+    }
+
+    String kind = normalizeAttachmentKind(requestedKind, file.getContentType());
+    String originalName = sanitizeFileName(file.getOriginalFilename());
+    String extension = extensionFrom(originalName);
+    String storedFileName = UUID.randomUUID() + extension;
+    Path target = attachmentStorageDir.resolve(storedFileName).normalize();
+    if (!target.startsWith(attachmentStorageDir)) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Некорректное имя файла");
+    }
+
+    try {
+      Files.createDirectories(attachmentStorageDir);
+      try (InputStream input = file.getInputStream()) {
+        Files.copy(input, target, StandardCopyOption.REPLACE_EXISTING);
+      }
+    } catch (IOException exception) {
+      throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Не удалось сохранить файл");
+    }
+
+    ChatMessage message = messages.save(new ChatMessage(
+      chat,
+      user,
+      kind,
+      originalName,
+      storedFileName,
+      normalizeMimeType(file.getContentType()),
+      file.getSize(),
+      normalizeDuration(kind, durationSec)
+    ));
+
+    return toDto(message, user);
+  }
+
+  @Transactional(readOnly = true)
+  public AttachmentDownload getAttachment(UserAccount user, String messageId) {
+    ChatMessage message = requireMemberMessage(user, messageId);
+    if (message.getStoredFileName() == null || message.getStoredFileName().isBlank()) {
+      throw new ApiException(HttpStatus.NOT_FOUND, "Вложение не найдено");
+    }
+
+    Path path = attachmentStorageDir.resolve(message.getStoredFileName()).normalize();
+    if (!path.startsWith(attachmentStorageDir) || !Files.isRegularFile(path)) {
+      throw new ApiException(HttpStatus.NOT_FOUND, "Файл вложения не найден");
+    }
+
+    return new AttachmentDownload(
+      path,
+      message.getFileName() == null ? "attachment" : message.getFileName(),
+      message.getMimeType() == null ? "application/octet-stream" : message.getMimeType()
+    );
   }
 
   @Transactional
   public MessageDto edit(UserAccount user, String messageId, EditMessageRequest request) {
     ChatMessage message = requireOwnMessage(user, messageId);
     message.setText(request.text().trim());
-    return MessageDto.from(messages.save(message), user.getId());
+    return toDto(messages.save(message), user);
   }
 
   @Transactional
@@ -79,21 +178,144 @@ public class MessageService {
       targetChat,
       user,
       source.getText(),
-      null
+      null,
+      source.getKind()
     ));
 
-    return MessageDto.from(forwarded, user.getId());
+    return toDto(forwarded, user);
   }
 
-  private ChatMessage requireOwnMessage(UserAccount user, String messageId) {
+  @Transactional
+  public MessageDto togglePin(UserAccount user, String messageId) {
+    ChatMessage message = requireMemberMessage(user, messageId);
+    message.setPinned(!message.isPinned());
+    return toDto(messages.save(message), user);
+  }
+
+  @Transactional
+  public MessageDto toggleReaction(UserAccount user, String messageId, ToggleReactionRequest request) {
+    ChatMessage message = requireMemberMessage(user, messageId);
+    LinkedHashMap<String, List<String>> reactions = readReactionState(message);
+    String emoji = request.emoji().trim();
+    List<String> userIds = new ArrayList<>(reactions.getOrDefault(emoji, List.of()));
+
+    if (userIds.contains(user.getId())) {
+      userIds.remove(user.getId());
+    } else {
+      userIds.add(user.getId());
+    }
+
+    if (userIds.isEmpty()) {
+      reactions.remove(emoji);
+    } else {
+      reactions.put(emoji, userIds);
+    }
+
+    message.setReactionsJson(writeReactionState(reactions));
+    return toDto(messages.save(message), user);
+  }
+
+  private ChatMessage requireMemberMessage(UserAccount user, String messageId) {
     ChatMessage message = messages.findById(messageId)
       .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Сообщение не найдено"));
 
     chatService.requireMemberChat(message.getChat().getId(), user);
+    return message;
+  }
+
+  private ChatMessage requireOwnMessage(UserAccount user, String messageId) {
+    ChatMessage message = requireMemberMessage(user, messageId);
     if (!message.getSender().getId().equals(user.getId())) {
       throw new ApiException(HttpStatus.FORBIDDEN, "Можно менять только свои сообщения");
     }
 
     return message;
+  }
+
+  private MessageDto toDto(ChatMessage message, UserAccount user) {
+    return MessageDto.from(message, user.getId(), toReactionDtos(message, user.getId()));
+  }
+
+  private List<MessageReactionDto> toReactionDtos(ChatMessage message, String currentUserId) {
+    return readReactionState(message).entrySet().stream()
+      .filter((entry) -> !entry.getValue().isEmpty())
+      .map((entry) -> new MessageReactionDto(
+        entry.getKey(),
+        entry.getValue().size(),
+        entry.getValue().contains(currentUserId)
+      ))
+      .toList();
+  }
+
+  private LinkedHashMap<String, List<String>> readReactionState(ChatMessage message) {
+    String raw = message.getReactionsJson();
+    if (raw == null || raw.isBlank()) {
+      return new LinkedHashMap<>();
+    }
+
+    try {
+      return objectMapper.readValue(raw, REACTIONS_TYPE);
+    } catch (JsonProcessingException ignored) {
+      return new LinkedHashMap<>();
+    }
+  }
+
+  private String writeReactionState(Map<String, List<String>> reactions) {
+    try {
+      return objectMapper.writeValueAsString(reactions);
+    } catch (JsonProcessingException exception) {
+      throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Не удалось сохранить реакцию");
+    }
+  }
+
+  private String normalizeAttachmentKind(String value, String mimeType) {
+    String normalized = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+    if (normalized.equals("attachment") || normalized.equals("image")) {
+      return "file";
+    }
+    if (ATTACHMENT_KINDS.contains(normalized)) {
+      return normalized;
+    }
+    if (mimeType != null && mimeType.toLowerCase(Locale.ROOT).startsWith("image/")) {
+      return "file";
+    }
+    return "file";
+  }
+
+  private String normalizeTextKind(String value) {
+    String normalized = value == null ? "text" : value.trim().toLowerCase(Locale.ROOT);
+    return TEXT_KINDS.contains(normalized) ? normalized : "text";
+  }
+
+  private String sanitizeFileName(String value) {
+    String fileName = value == null ? "attachment" : value.trim();
+    fileName = fileName.replaceAll("[^a-zA-Z0-9а-яА-ЯёЁ._ -]", "_").replaceAll("\\s+", " ").trim();
+    if (fileName.isBlank()) {
+      return "attachment";
+    }
+    return fileName.length() > 160 ? fileName.substring(0, 160) : fileName;
+  }
+
+  private String extensionFrom(String fileName) {
+    int dotIndex = fileName.lastIndexOf('.');
+    if (dotIndex < 0 || dotIndex == fileName.length() - 1) {
+      return ".bin";
+    }
+    String extension = fileName.substring(dotIndex).toLowerCase(Locale.ROOT);
+    return extension.length() > 12 ? ".bin" : extension;
+  }
+
+  private String normalizeMimeType(String value) {
+    return value == null || value.isBlank() ? "application/octet-stream" : value;
+  }
+
+  private Double normalizeDuration(String kind, Double durationSec) {
+    if (!kind.equals("voice") && !kind.equals("video_note")) {
+      return null;
+    }
+    if (durationSec == null || durationSec.isNaN() || durationSec.isInfinite() || durationSec <= 0) {
+      return null;
+    }
+    return Math.min(durationSec, 3600);
   }
 }

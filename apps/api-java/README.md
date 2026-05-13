@@ -1,12 +1,10 @@
 # PSUgram Java API
 
-`apps/api-java` — новый backend PSUgram на Java + Spring Boot. Его цель — постепенно заменить старый Node.js backend из `apps/api`.
+`apps/api-java` — основной backend PSUgram на Java + Spring Boot.
 
-## Почему backend переносится на Java
+## Почему backend на Java
 
 Проект будет развиваться как учебный backend-проект на Java, чтобы код был понятнее тому, кто изучает Java и хочет дальше работать backend-разработчиком.
-
-Старый `apps/api` пока не удалён специально: он нужен как запасной рабочий вариант, пока Java API не будет проверен вручную.
 
 ## Стек
 
@@ -69,20 +67,20 @@ mvn test
 - `GET /api/messages/chat/{chatId}`
 - `GET /api/messages/chat/{chatId}/search?q=`
 - `POST /api/messages/chat/{chatId}`
+- `POST /api/messages/chat/{chatId}/attachments`
+- `GET /api/messages/{messageId}/attachment?token=`
 - `PATCH /api/messages/{messageId}`
 - `DELETE /api/messages/{messageId}`
 - `POST /api/messages/{messageId}/forward`
+- `POST /api/messages/{messageId}/pin/toggle`
+- `POST /api/messages/{messageId}/reactions/toggle`
 - `GET /api/system/emojis`
 - `GET /api/system/link-preview?url=`
 
 ## Что ещё надо перенести
 
-- загрузку файлов;
-- хранение голосовых сообщений;
-- хранение кружков;
 - WebSocket realtime;
 - звонки;
-- реакции;
 - полноценные роли и права в группах;
 - PostgreSQL-конфигурацию для сервера;
 - нормальный JWT/security filter.

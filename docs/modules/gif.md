@@ -1,6 +1,6 @@
 # Module: GIF (Tenor)
 
-Папка: `apps/api/src/modules/gif`
+Статус: модуль GIF пока не перенесён в Java backend.
 
 ## Назначение
 - Поиск GIF через Tenor API.

@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.psu.psugram.api.auth.UserAccount;
+import ru.psu.psugram.api.auth.UserAccountRepository;
 import ru.psu.psugram.api.message.ChatMessageRepository;
 import ru.psu.psugram.api.shared.error.ApiException;
 
@@ -13,11 +14,18 @@ public class ChatService {
   private final ChatDialogRepository chats;
   private final ChatMemberRepository members;
   private final ChatMessageRepository messages;
+  private final UserAccountRepository users;
 
-  public ChatService(ChatDialogRepository chats, ChatMemberRepository members, ChatMessageRepository messages) {
+  public ChatService(
+    ChatDialogRepository chats,
+    ChatMemberRepository members,
+    ChatMessageRepository messages,
+    UserAccountRepository users
+  ) {
     this.chats = chats;
     this.members = members;
     this.messages = messages;
+    this.users = users;
   }
 
   @Transactional
@@ -31,8 +39,29 @@ public class ChatService {
   public List<ChatDto> list(UserAccount user) {
     return members.findByUserOrderByJoinedAtDesc(user).stream()
       .map(ChatMember::getChat)
-      .map(ChatDto::from)
+      .map((chat) -> ChatDto.from(chat, user, members.findByChat(chat)))
       .toList();
+  }
+
+  @Transactional
+  public ChatDto openDirect(UserAccount user, OpenDirectChatRequest request) {
+    UserAccount target = users.findById(request.targetUserId())
+      .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Пользователь не найден"));
+
+    if (target.getId().equals(user.getId())) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Чат с собой уже есть в избранном");
+    }
+
+    List<ChatDialog> existing = members.findDirectChatsBetween(user, target);
+    if (!existing.isEmpty()) {
+      ChatDialog chat = existing.get(0);
+      return ChatDto.from(chat, user, members.findByChat(chat));
+    }
+
+    ChatDialog chat = chats.save(new ChatDialog(target.getDisplayName(), ChatType.DIRECT, user));
+    members.save(new ChatMember(chat, user, "member"));
+    members.save(new ChatMember(chat, target, "member"));
+    return ChatDto.from(chat, user, members.findByChat(chat));
   }
 
   @Transactional(readOnly = true)

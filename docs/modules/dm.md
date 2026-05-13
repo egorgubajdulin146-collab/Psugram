@@ -1,6 +1,6 @@
 # Module: Direct Messages (DM)
 
-Папка: `apps/api/src/modules/dm`
+Папка: `apps/api-java/src/main/java/ru/psu/psugram/api/chat` и `apps/api-java/src/main/java/ru/psu/psugram/api/message`
 
 ## Назначение
 - Создание/получение приватного диалога между 2 пользователями.
@@ -141,12 +141,11 @@
 8. Возвращаем клиенту расшифрованный контент для immediate render.
 
 ### Вложение
-1. Принимаем файл через `multer`.
-2. Проверяем размер.
-3. Шифруем файл.
-4. Сохраняем файл на диск.
-5. Сохраняем метаданные в `attachments`.
-6. Сохраняем сообщение-ссылку в `messages`.
+1. Frontend отправляет multipart-запрос в `POST /api/messages/chat/{chatId}/attachments`.
+2. Backend проверяет membership в чате.
+3. Файл сохраняется в `apps/api-java/data/message-attachments`.
+4. В `chat_messages` сохраняются `kind`, имя файла, MIME-тип, размер и длительность для voice/video note.
+5. Клиент получает `mediaUrl` и открывает файл через `GET /api/messages/{messageId}/attachment?token=...`.
 
 ## Read receipts
 

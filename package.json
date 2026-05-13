@@ -3,13 +3,15 @@
   "private": true,
   "version": "0.1.0",
   "workspaces": [
-    "apps/api",
     "apps/web"
   ],
   "scripts": {
-    "dev": "concurrently \"npm run dev --workspace @psugram/api\" \"npm run dev --workspace @psugram/web\"",
-    "build": "npm run build --workspace @psugram/api && npm run build --workspace @psugram/web",
-    "start": "npm run start --workspace @psugram/api"
+    "dev": "concurrently \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:api": "mvn -f apps/api-java/pom.xml spring-boot:run",
+    "dev:web": "npm run dev --workspace @psugram/web",
+    "build": "npm run build --workspace @psugram/web",
+    "start": "mvn -f apps/api-java/pom.xml spring-boot:run",
+    "test:api": "mvn -f apps/api-java/pom.xml test"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

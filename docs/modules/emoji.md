@@ -1,6 +1,6 @@
 # Module: System Emoji
 
-Папка: `apps/api/src/modules/emoji`
+Папка: `apps/api-java/src/main/java/ru/psu/psugram/api/system/emoji`
 
 ## Назначение
 - Единый серверный каталог эмодзи для клиента.

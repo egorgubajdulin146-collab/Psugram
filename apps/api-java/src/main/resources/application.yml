@@ -27,3 +27,8 @@ logging:
   level:
     org.springframework.security: INFO
     org.hibernate.SQL: INFO
+
+psugram:
+  uploads:
+    avatars-dir: ./data/avatars
+    message-attachments-dir: ./data/message-attachments

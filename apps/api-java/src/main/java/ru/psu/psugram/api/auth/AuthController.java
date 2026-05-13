@@ -8,7 +8,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
 import ru.psu.psugram.api.profile.ProfileService;
 import ru.psu.psugram.api.profile.ProfileUpdateRequest;
 
@@ -44,5 +47,13 @@ public class AuthController {
     @Valid @RequestBody ProfileUpdateRequest request
   ) {
     return Map.of("user", profileService.updateProfile(authService.requireUser(authorization), request));
+  }
+
+  @PostMapping(value = "/me/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public Map<String, UserDto> uploadAvatar(
+    @RequestHeader(value = "Authorization", required = false) String authorization,
+    @RequestPart("avatar") MultipartFile avatar
+  ) {
+    return Map.of("user", profileService.uploadAvatar(authService.requireUser(authorization), avatar));
   }
 }

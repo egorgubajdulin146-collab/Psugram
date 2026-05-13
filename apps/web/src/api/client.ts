@@ -51,6 +51,43 @@ type RequestOptions = {
   body?: unknown;
 };
 
+export type BackendChat = {
+  id: string;
+  title: string;
+  type: "DIRECT" | "GROUP";
+  ownerUserId: string;
+  peerUserId: string | null;
+  peerTitle: string | null;
+  peerHandle: string | null;
+  createdAt: string;
+};
+
+export type BackendMessageReaction = {
+  emoji: string;
+  count: number;
+  reactedByMe: boolean;
+};
+
+export type BackendMessage = {
+  id: string;
+  chatId: string;
+  senderUserId: string;
+  senderName: string;
+  kind: "text" | "file" | "voice" | "video_note" | "sticker";
+  text: string;
+  durationSec: number | null;
+  fileName: string | null;
+  fileSize: number | null;
+  mediaUrl: string | null;
+  mimeType: string | null;
+  replyToMessageId: string | null;
+  pinned: boolean;
+  reactions: BackendMessageReaction[];
+  createdAt: string;
+  editedAt: string | null;
+  mine: boolean;
+};
+
 function buildApiUrl(path: string): string {
   return `${API_BASE}${path}`;
 }
@@ -216,6 +253,102 @@ export function searchUsers(token: string, query: string) {
 
 export function getUserProfile(token: string, userId: string) {
   return request<{ user: UserProfile }>(`/api/users/${userId}/profile`, { token });
+}
+
+export function listBackendChats(token: string) {
+  return request<BackendChat[]>("/api/chats", { token });
+}
+
+export function createBackendChat(token: string, title: string, type: "DIRECT" | "GROUP") {
+  return request<BackendChat>("/api/chats", {
+    method: "POST",
+    token,
+    body: { title, type }
+  });
+}
+
+export function openBackendDirectChat(token: string, targetUserId: string) {
+  return request<BackendChat>("/api/chats/direct", {
+    method: "POST",
+    token,
+    body: { targetUserId }
+  });
+}
+
+export function listBackendMessages(token: string, chatId: string) {
+  return request<BackendMessage[]>(`/api/messages/chat/${chatId}`, { token });
+}
+
+export function sendBackendMessage(
+  token: string,
+  chatId: string,
+  text: string,
+  replyToMessageId?: string | null,
+  kind: "text" | "sticker" = "text"
+) {
+  return request<BackendMessage>(`/api/messages/chat/${chatId}`, {
+    method: "POST",
+    token,
+    body: { text, replyToMessageId, kind }
+  });
+}
+
+export function uploadBackendAttachment(
+  token: string,
+  chatId: string,
+  file: File | Blob,
+  options: {
+    fileName: string;
+    messageType?: "file" | "image" | "voice" | "video_note" | "sticker";
+    durationSec?: number | null;
+    originalMimeType?: string | null;
+  }
+) {
+  const formData = new FormData();
+  formData.append("file", file, options.fileName);
+  formData.append("messageType", options.messageType ?? "file");
+  if (options.durationSec != null) {
+    formData.append("durationSec", String(options.durationSec));
+  }
+  if (options.originalMimeType) {
+    formData.append("originalMimeType", options.originalMimeType);
+  }
+
+  return request<BackendMessage>(`/api/messages/chat/${chatId}/attachments`, {
+    method: "POST",
+    token,
+    body: formData
+  });
+}
+
+export function editBackendMessage(token: string, messageId: string, text: string) {
+  return request<BackendMessage>(`/api/messages/${messageId}`, {
+    method: "PATCH",
+    token,
+    body: { text }
+  });
+}
+
+export function deleteBackendMessage(token: string, messageId: string) {
+  return request<void>(`/api/messages/${messageId}`, {
+    method: "DELETE",
+    token
+  });
+}
+
+export function toggleBackendMessagePin(token: string, messageId: string) {
+  return request<BackendMessage>(`/api/messages/${messageId}/pin/toggle`, {
+    method: "POST",
+    token
+  });
+}
+
+export function toggleBackendMessageReaction(token: string, messageId: string, emoji: string) {
+  return request<BackendMessage>(`/api/messages/${messageId}/reactions/toggle`, {
+    method: "POST",
+    token,
+    body: { emoji }
+  });
 }
 
 export function listServers(token: string) {

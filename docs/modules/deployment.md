@@ -1,117 +1,78 @@
-# Module: Deployment (SSH + HTTP)
+# Module: Deployment (Java API + React)
 
 ## Цель
-Развернуть сервис на сервере по HTTP (без HTTPS на текущем шаге).
 
-## Почему деплой описан отдельно
+Развернуть PSUgram на сервере так, чтобы frontend отдавался как статические файлы, а все запросы `/api` проксировались в Java Spring Boot backend.
 
-Для начинающего разработчика деплой часто самая "магическая" часть.
-Этот документ объясняет не только команды, но и причины:
-- почему frontend и API лучше соединять через reverse proxy;
-- почему важно правильно настроить `WEB_ORIGIN`;
-- почему `Failed to fetch` почти всегда конфиг, а не "сломанный React".
+## 1. Требования к серверу
 
-## 1. Подготовка сервера
+- Java 21+.
+- Maven.
+- Node.js 20+ и npm для сборки frontend.
+- Nginx или другой reverse proxy.
 
-- Установить Node.js 20+ и npm.
-- Установить Nginx (или Caddy/Apache).
-- Подготовить рабочую папку, например `/opt/psugram`.
-
-## 2. Деплой кода
+## 2. Подготовка проекта
 
 ```bash
-ssh user@server
 cd /opt/psugram
-# git clone/pull
+git pull
 npm install
-cp apps/api/.env.example apps/api/.env
-cp apps/web/.env.example apps/web/.env
+npm run build
 ```
 
-## 3. Настроить `apps/api/.env`
+Frontend собирается в `apps/web/dist`.
 
-Обязательные параметры:
-- `JWT_SECRET`
-- `WEB_ORIGIN` (список origin через запятую)
-- `PASSWORD_PEPPER`
-- `MESSAGE_ENCRYPTION_SECRET`
-- `ATTACHMENT_ENCRYPTION_SECRET`
+## 3. Запуск backend
 
-Полезные параметры:
-- `PORT` (обычно 4000)
-- `UPLOAD_DIR`
-- `MAX_ATTACHMENT_MB` (по умолчанию 15)
-- `DB_PATH`
-- `ONLINE_WINDOW_SECONDS`
-- `TENOR_API_KEY` (для GIF API)
+Для разработки:
 
-Важно:
-- папка `UPLOAD_DIR` должна быть доступна на запись процессу API;
-- для домена можно указать, например:
-  - `WEB_ORIGIN=http://psugram.gubaydulin.xyz`
+```bash
+mvn -f apps/api-java/pom.xml spring-boot:run
+```
 
-## 4. Настроить `apps/web/.env`
+Проверка:
 
-Если API проксируется через тот же домен в `/api`, оставьте:
+```bash
+curl http://127.0.0.1:8080/api/health
+```
+
+Для постоянного процесса на сервере лучше завести `systemd` unit, который запускает Java API и перезапускает его при падении.
+
+## 4. Настройка frontend
+
+Если frontend и backend живут на одном домене, в production можно оставить:
+
 ```env
 VITE_API_URL=
 ```
 
-Если API отдельным хостом/портом:
+Тогда браузер будет ходить в `/api`, а Nginx проксирует эти запросы на `127.0.0.1:8080`.
+
+Для локальной разработки используется:
+
 ```env
-VITE_API_URL=http://YOUR_HOST_OR_IP:4000
+VITE_API_URL=http://localhost:8080
 ```
 
-Почему same-origin через `/api` обычно лучше:
-- меньше проблем с CORS;
-- проще настроить клиент;
-- удобнее перейти на HTTPS позже.
-
-## 5. Сборка и запуск
-
-```bash
-npm run build
-npm run start
-```
-
-Для постоянного процесса используйте `pm2` или systemd.
-
-Пример `pm2`:
-```bash
-npm i -g pm2
-pm2 start npm --name psugram-api -- run start
-pm2 save
-pm2 startup
-```
-
-## 6. Nginx конфиг (минимум)
+## 5. Nginx минимум
 
 ```nginx
 server {
   listen 80;
-  server_name psugram.gubaydulin.xyz;
-  client_max_body_size 20m;
+  server_name your-domain.example;
 
   root /opt/psugram/apps/web/dist;
   index index.html;
 
   location /api/ {
-    proxy_pass http://127.0.0.1:4000;
+    proxy_pass http://127.0.0.1:8080;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   }
 
-  location /ws {
-    proxy_pass http://127.0.0.1:4000/ws;
-    proxy_http_version 1.1;
-    proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection "upgrade";
-    proxy_set_header Host $host;
-  }
-
-  location /health {
-    proxy_pass http://127.0.0.1:4000/health;
+  location /h2-console/ {
+    proxy_pass http://127.0.0.1:8080;
   }
 
   location / {
@@ -120,29 +81,16 @@ server {
 }
 ```
 
-## 7. Troubleshooting: `Failed to fetch`
+## 6. Важные ограничения HTTP
 
-Проверьте по шагам:
-1. В прод-сборке фронта не должен остаться `VITE_API_URL=http://localhost:4000`.
-2. Если используете same-origin `/api`, `VITE_API_URL` должен быть пустым, затем нужен `npm run build`.
-3. `WEB_ORIGIN` в API должен включать фактический origin фронта (например `http://psugram.gubaydulin.xyz`).
-4. Nginx должен проксировать `/api` на API-процесс.
-5. Для realtime Nginx должен проксировать `/ws` с `Upgrade/Connection`.
-6. После правок перезапустить API и веб-сервер.
+- Запись голосовых и кружков в браузере стабильно работает на `localhost` или HTTPS.
+- Для доступа с телефона и других устройств нужен HTTPS, иначе браузер может заблокировать камеру/микрофон.
+- Перед публичной сдачей лучше включить TLS через Let's Encrypt.
 
-Практика:
-- сначала проверьте `http://your-domain/health` и `http://your-domain/api/...` руками через браузер/curl.
+## 7. Следующие шаги для production
 
-## 8. Ограничения HTTP режима
-
-- На мобильных браузерах `getUserMedia` чаще всего требует HTTPS (кроме localhost).
-- Для стабильной записи voice/video на реальных устройствах нужен HTTPS.
-- Перед массовым доступом пользователей рекомендуется включить TLS (Let's Encrypt).
-
-## 9. Что улучшать после MVP
-
-1. HTTPS + HSTS.
-2. PM2/systemd unit с restart policy и лог-ротацией.
-3. Бэкап SQLite по расписанию.
-4. Мониторинг uptime и ошибок API.
-5. При росте нагрузки - переход на Postgres и распределенный rate limit.
+- PostgreSQL вместо локальной H2.
+- `systemd` unit для Java backend.
+- HTTPS + HSTS.
+- Резервные копии БД.
+- Логи и мониторинг состояния API.

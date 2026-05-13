@@ -1,6 +1,6 @@
 # Module: Security
 
-Папка: `apps/api/src/shared`
+Папка: `apps/api-java/src/main/java/ru/psu/psugram/api/config` и `apps/api-java/src/main/java/ru/psu/psugram/api/shared`
 
 ## Назначение
 - Базовая защита API на уровне MVP.

@@ -1,6 +1,6 @@
 # Module: Users Search
 
-Папка: `apps/api/src/modules/users`
+Папка: `apps/api-java/src/main/java/ru/psu/psugram/api/users`
 
 ## Назначение
 - Поиск пользователей для старта ЛС.

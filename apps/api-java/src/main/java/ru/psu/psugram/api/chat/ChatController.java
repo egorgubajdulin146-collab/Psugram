@@ -33,4 +33,12 @@ public class ChatController {
   ) {
     return chatService.create(authService.requireUser(authorization), request);
   }
+
+  @PostMapping("/direct")
+  public ChatDto openDirect(
+    @RequestHeader(value = "Authorization", required = false) String authorization,
+    @Valid @RequestBody OpenDirectChatRequest request
+  ) {
+    return chatService.openDirect(authService.requireUser(authorization), request);
+  }
 }

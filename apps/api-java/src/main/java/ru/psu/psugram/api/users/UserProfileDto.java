@@ -2,6 +2,7 @@ package ru.psu.psugram.api.users;
 
 import java.time.OffsetDateTime;
 import ru.psu.psugram.api.auth.UserAccount;
+import ru.psu.psugram.api.auth.UserDto;
 
 public record UserProfileDto(
   String id,
@@ -28,7 +29,7 @@ public record UserProfileDto(
       user.getPhone(),
       user.getDisplayName(),
       user.getHandle(),
-      null,
+      UserDto.avatarUrl(user),
       null,
       null,
       user.isVerified(),

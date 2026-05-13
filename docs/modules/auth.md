@@ -1,6 +1,6 @@
 # Module: Auth
 
-Папка: `apps/api/src/modules/auth`
+Папка: `apps/api-java/src/main/java/ru/psu/psugram/api/auth`
 
 ## Назначение
 - Регистрация без email.

@@ -1,6 +1,6 @@
 # Module: Link Preview
 
-Папка: `apps/api/src/modules/link-preview`
+Папка: `apps/api-java/src/main/java/ru/psu/psugram/api/system/linkpreview`
 
 ## Назначение
 - Получение базового предпросмотра ссылок из чата.
