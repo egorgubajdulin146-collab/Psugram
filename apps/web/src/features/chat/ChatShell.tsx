@@ -12,11 +12,13 @@ import {
   BackendChat,
   BackendMessage,
   createBackendChat,
+  createRealtimeSocket,
   deleteBackendMessage,
   editBackendMessage,
   listBackendChats,
   listBackendMessages,
   openBackendDirectChat,
+  parseRealtimeEvent,
   resolveApiUrl,
   resolveMediaUrl,
   searchUsers,
@@ -1204,6 +1206,80 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
     return () => {
       active = false;
+    };
+  }, [token, user.displayName]);
+
+  useEffect(() => {
+    let closed = false;
+    let retryId: number | null = null;
+    let socket: WebSocket | null = null;
+
+    async function refreshChatsFromBackend() {
+      try {
+        const chats = await listBackendChats(token);
+        const dialogsFromBackend = await Promise.all(
+          chats.map(async (chat) => {
+            const messages = await listBackendMessages(token, chat.id);
+            return backendChatToDialog(chat, messages.map((message) => backendMessageToChatMessage(message, token)));
+          })
+        );
+
+        if (closed) {
+          return;
+        }
+
+        setDialogs((prev) => {
+          const selfDialog =
+            prev.find((dialog) => dialog.id === SELF_DIALOG_ID) ?? buildInitialDialogs(user.displayName)[0];
+          return [selfDialog, ...dialogsFromBackend];
+        });
+
+        setSelectedDialogId((prev) => {
+          if (prev === SELF_DIALOG_ID || dialogsFromBackend.some((dialog) => dialog.id === prev)) {
+            return prev;
+          }
+
+          return dialogsFromBackend[0]?.id ?? SELF_DIALOG_ID;
+        });
+      } catch {
+        // Polling below is still active, so a transient socket-triggered refresh can fail quietly.
+      }
+    }
+
+    function connect() {
+      if (closed) {
+        return;
+      }
+
+      socket = createRealtimeSocket(token);
+      socket.onmessage = (message) => {
+        const event = typeof message.data === "string" ? parseRealtimeEvent(message.data) : null;
+        if (!event) {
+          return;
+        }
+
+        if (event.type === "dm.updated") {
+          void refreshChatsFromBackend();
+        }
+      };
+      socket.onclose = () => {
+        if (!closed) {
+          retryId = window.setTimeout(connect, 2000);
+        }
+      };
+      socket.onerror = () => {
+        socket?.close();
+      };
+    }
+
+    connect();
+
+    return () => {
+      closed = true;
+      if (retryId !== null) {
+        window.clearTimeout(retryId);
+      }
+      socket?.close();
     };
   }, [token, user.displayName]);
 

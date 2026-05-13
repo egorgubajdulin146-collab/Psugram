@@ -2,7 +2,6 @@ package ru.psu.psugram.api.auth;
 
 import java.util.Locale;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.psu.psugram.api.shared.error.ApiException;
@@ -11,52 +10,74 @@ import ru.psu.psugram.api.shared.error.ApiException;
 public class AuthService {
   private final UserAccountRepository users;
   private final AuthTokenRepository tokens;
-  private final PasswordEncoder passwordEncoder;
+  private final PasswordSecurity passwordSecurity;
+  private final TokenSecurity tokenSecurity;
 
-  public AuthService(UserAccountRepository users, AuthTokenRepository tokens, PasswordEncoder passwordEncoder) {
+  public AuthService(
+    UserAccountRepository users,
+    AuthTokenRepository tokens,
+    PasswordSecurity passwordSecurity,
+    TokenSecurity tokenSecurity
+  ) {
     this.users = users;
     this.tokens = tokens;
-    this.passwordEncoder = passwordEncoder;
+    this.passwordSecurity = passwordSecurity;
+    this.tokenSecurity = tokenSecurity;
   }
 
   @Transactional
   public AuthResponse register(RegisterRequest request) {
     String phone = normalizePhone(request.phone());
-    if (users.existsByPhone(phone)) {
+    if (users.existsByPhone(phone) || users.countByStoredPhone(phone) > 0) {
       throw new ApiException(HttpStatus.CONFLICT, "Пользователь с таким телефоном уже существует");
     }
 
     String handle = buildHandle(request.displayName());
     UserAccount user = new UserAccount(
       phone,
-      passwordEncoder.encode(request.password()),
+      passwordSecurity.hash(request.password()),
       request.displayName().trim(),
       handle
     );
 
     users.save(user);
-    AuthToken token = tokens.save(new AuthToken(user));
-    return new AuthResponse(token.getToken(), UserDto.from(user));
+    return issueToken(user);
   }
 
   @Transactional
   public AuthResponse login(LoginRequest request) {
-    UserAccount user = users.findByPhone(normalizePhone(request.phone()))
+    String phone = normalizePhone(request.phone());
+    UserAccount user = users.findByPhone(phone)
+      .or(() -> users.findByStoredPhone(phone))
       .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Неверный телефон или пароль"));
 
-    if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+    boolean passwordMatches = passwordSecurity.matches(request.password(), user.getPasswordHash());
+    if (!passwordMatches && passwordSecurity.matchesLegacyWithoutPepper(request.password(), user.getPasswordHash())) {
+      user.setPasswordHash(passwordSecurity.hash(request.password()));
+      users.save(user);
+      passwordMatches = true;
+    }
+
+    if (!passwordMatches) {
       throw new ApiException(HttpStatus.UNAUTHORIZED, "Неверный телефон или пароль");
     }
 
-    AuthToken token = tokens.save(new AuthToken(user));
-    return new AuthResponse(token.getToken(), UserDto.from(user));
+    user.setPhone(phone);
+    users.save(user);
+    return issueToken(user);
   }
 
   public UserAccount requireUser(String authorizationHeader) {
     String token = extractBearerToken(authorizationHeader);
-    return tokens.findByToken(token)
+    return tokens.findByTokenHash(tokenSecurity.hashToken(token))
       .map(AuthToken::getUser)
       .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Нужна авторизация"));
+  }
+
+  private AuthResponse issueToken(UserAccount user) {
+    String rawToken = tokenSecurity.generateToken();
+    tokens.save(new AuthToken(user, rawToken, tokenSecurity.hashToken(rawToken)));
+    return new AuthResponse(rawToken, UserDto.from(user));
   }
 
   private String extractBearerToken(String header) {

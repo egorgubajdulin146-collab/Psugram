@@ -8,9 +8,15 @@ import org.springframework.data.repository.query.Param;
 public interface UserAccountRepository extends JpaRepository<UserAccount, String> {
   Optional<UserAccount> findByPhone(String phone);
 
+  @Query(value = "select * from user_accounts where phone = :storedPhone limit 1", nativeQuery = true)
+  Optional<UserAccount> findByStoredPhone(@Param("storedPhone") String storedPhone);
+
   Optional<UserAccount> findByHandle(String handle);
 
   boolean existsByPhone(String phone);
+
+  @Query(value = "select count(*) from user_accounts where phone = :storedPhone", nativeQuery = true)
+  long countByStoredPhone(@Param("storedPhone") String storedPhone);
 
   boolean existsByHandle(String handle);
 
@@ -20,7 +26,6 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, String
       and (
         lower(u.displayName) like lower(concat('%', :query, '%'))
         or lower(u.handle) like lower(concat('%', :query, '%'))
-        or u.phone like concat('%', :query, '%')
       )
     order by u.displayName asc
   """)

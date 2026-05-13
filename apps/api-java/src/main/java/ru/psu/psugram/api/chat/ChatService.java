@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import ru.psu.psugram.api.auth.UserAccount;
 import ru.psu.psugram.api.auth.UserAccountRepository;
 import ru.psu.psugram.api.message.ChatMessageRepository;
+import ru.psu.psugram.api.realtime.RealtimeHub;
 import ru.psu.psugram.api.shared.error.ApiException;
 
 @Service
@@ -15,23 +16,27 @@ public class ChatService {
   private final ChatMemberRepository members;
   private final ChatMessageRepository messages;
   private final UserAccountRepository users;
+  private final RealtimeHub realtimeHub;
 
   public ChatService(
     ChatDialogRepository chats,
     ChatMemberRepository members,
     ChatMessageRepository messages,
-    UserAccountRepository users
+    UserAccountRepository users,
+    RealtimeHub realtimeHub
   ) {
     this.chats = chats;
     this.members = members;
     this.messages = messages;
     this.users = users;
+    this.realtimeHub = realtimeHub;
   }
 
   @Transactional
   public ChatDto create(UserAccount user, CreateChatRequest request) {
     ChatDialog chat = chats.save(new ChatDialog(request.title().trim(), request.type(), user));
     members.save(new ChatMember(chat, user, "owner"));
+    realtimeHub.broadcastChatUpdated(chat, "chat.create", user.getId(), null);
     return ChatDto.from(chat);
   }
 
@@ -55,12 +60,14 @@ public class ChatService {
     List<ChatDialog> existing = members.findDirectChatsBetween(user, target);
     if (!existing.isEmpty()) {
       ChatDialog chat = existing.get(0);
+      realtimeHub.broadcastChatUpdated(chat, "chat.open", user.getId(), null);
       return ChatDto.from(chat, user, members.findByChat(chat));
     }
 
     ChatDialog chat = chats.save(new ChatDialog(target.getDisplayName(), ChatType.DIRECT, user));
     members.save(new ChatMember(chat, user, "member"));
     members.save(new ChatMember(chat, target, "member"));
+    realtimeHub.broadcastChatUpdated(chat, "chat.create", user.getId(), null);
     return ChatDto.from(chat, user, members.findByChat(chat));
   }
 
@@ -88,6 +95,7 @@ public class ChatService {
     }
 
     messages.deleteByChat(chat);
+    realtimeHub.broadcastChatUpdated(chat, "chat.delete", user.getId(), null);
     members.deleteByChat(chat);
     chats.delete(chat);
   }

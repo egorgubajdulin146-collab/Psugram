@@ -3,6 +3,7 @@ package ru.psu.psugram.api.auth;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -14,6 +15,7 @@ public class UserAccount {
   private String id;
 
   @Column(nullable = false, unique = true)
+  @Convert(converter = SensitiveStringCrypto.class)
   private String phone;
 
   @Column(nullable = false)
@@ -28,6 +30,7 @@ public class UserAccount {
   @Column(nullable = false)
   private boolean verified;
 
+  @Convert(converter = SensitiveStringCrypto.class)
   private String studentTicket;
 
   private String avatarFileName;
@@ -61,8 +64,16 @@ public class UserAccount {
     return phone;
   }
 
+  public void setPhone(String phone) {
+    this.phone = phone;
+  }
+
   public String getPasswordHash() {
     return passwordHash;
+  }
+
+  public void setPasswordHash(String passwordHash) {
+    this.passwordHash = passwordHash;
   }
 
   public String getDisplayName() {

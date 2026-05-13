@@ -24,14 +24,24 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 20
           cache: npm
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Build
+      - name: Build frontend
         run: npm run build
+
+      - name: Test Java API
+        run: mvn -f apps/api-java/pom.xml test
 
   deploy:
     runs-on: ubuntu-latest
@@ -49,8 +59,8 @@ jobs:
 
       - name: Add server to known_hosts
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '94.232.41.79' }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
         run: |
           set -euo pipefail
           mkdir -p ~/.ssh
@@ -60,42 +70,70 @@ jobs:
 
       - name: Sync project files to server
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '94.232.41.79' }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER || 'root' }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/psugram' }}
         run: |
           set -euo pipefail
           rsync -avz --delete \
             -e "ssh -p ${DEPLOY_PORT:-22}" \
             --exclude ".git" \
             --exclude "node_modules" \
-            --exclude "apps/api/dist" \
+            --exclude ".deploy.env" \
             --exclude "apps/web/dist" \
-            --exclude "apps/api/data/*.sqlite*" \
-            --exclude "apps/api/uploads/*" \
-            --exclude "apps/api/.env" \
+            --exclude "apps/api-java/data" \
+            --exclude "apps/api-java/target" \
             --exclude "apps/web/.env" \
             ./ "${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH:-/opt/psugram}/"
 
-      - name: Build and restart services on server
+      - name: Upload server runtime secrets
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-          PM2_APP_NAME: ${{ secrets.PM2_APP_NAME }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '94.232.41.79' }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER || 'root' }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/psugram' }}
+          PSUGRAM_PASSWORD_PEPPER: ${{ secrets.PSUGRAM_PASSWORD_PEPPER }}
+          PSUGRAM_TOKEN_PEPPER: ${{ secrets.PSUGRAM_TOKEN_PEPPER }}
+          PSUGRAM_DATA_KEY: ${{ secrets.PSUGRAM_DATA_KEY }}
         run: |
           set -euo pipefail
-          ssh -p "${DEPLOY_PORT:-22}" "${DEPLOY_USER}@${DEPLOY_HOST}" '
+          if [ -z "$PSUGRAM_PASSWORD_PEPPER" ] || [ -z "$PSUGRAM_TOKEN_PEPPER" ] || [ -z "$PSUGRAM_DATA_KEY" ]; then
+            echo "::error::Set PSUGRAM_PASSWORD_PEPPER, PSUGRAM_TOKEN_PEPPER, and PSUGRAM_DATA_KEY GitHub secrets before deploying."
+            exit 1
+          fi
+          {
+            printf 'PSUGRAM_PASSWORD_PEPPER=%q\n' "$PSUGRAM_PASSWORD_PEPPER"
+            printf 'PSUGRAM_TOKEN_PEPPER=%q\n' "$PSUGRAM_TOKEN_PEPPER"
+            printf 'PSUGRAM_DATA_KEY=%q\n' "$PSUGRAM_DATA_KEY"
+          } | ssh -p "${DEPLOY_PORT:-22}" "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            "cat > '${DEPLOY_PATH:-/opt/psugram}/.deploy.env' && chmod 600 '${DEPLOY_PATH:-/opt/psugram}/.deploy.env'"
+
+      - name: Build and restart services on server
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '94.232.41.79' }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER || 'root' }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/psugram' }}
+          PM2_APP_NAME: ${{ secrets.PM2_APP_NAME || 'psugram-api' }}
+        run: |
+          set -euo pipefail
+          remote_path="${DEPLOY_PATH:-/opt/psugram}"
+          remote_app_name="${PM2_APP_NAME:-psugram-api}"
+          ssh -p "${DEPLOY_PORT:-22}" "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            "REMOTE_PATH='$remote_path' PM2_APP_NAME='$remote_app_name' bash -s" <<'REMOTE_SCRIPT'
             set -euo pipefail
-            cd "${DEPLOY_PATH:-/opt/psugram}"
+            cd "$REMOTE_PATH"
+            set -a
+            . ./.deploy.env
+            set +a
             npm ci
             npm run build
-            if pm2 restart "${PM2_APP_NAME:-psugram-api}" --update-env; then
+            mvn -f apps/api-java/pom.xml -DskipTests package
+            if pm2 restart "$PM2_APP_NAME" --update-env; then
               true
             else
-              pm2 start npm --name "${PM2_APP_NAME:-psugram-api}" -- run start
+              pm2 start npm --name "$PM2_APP_NAME" -- run start
             fi
             pm2 save
             nginx -t
@@ -103,12 +141,12 @@ jobs:
 
             # PM2 returns before the app is guaranteed to be ready; wait for health.
             attempts=0
-            until curl -fsS http://127.0.0.1:4000/health; do
+            until curl -fsS http://127.0.0.1:8080/api/health; do
               attempts=$((attempts + 1))
               if [ "$attempts" -ge 20 ]; then
-                pm2 logs "${PM2_APP_NAME:-psugram-api}" --lines 120 --nostream || true
+                pm2 logs "$PM2_APP_NAME" --lines 120 --nostream || true
                 exit 1
               fi
               sleep 1
             done
-          '
+          REMOTE_SCRIPT

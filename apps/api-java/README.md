@@ -41,11 +41,14 @@ mvn test
 ## Структура модулей
 
 - `auth` — регистрация, вход, токены, текущий пользователь.
+- `auth/PasswordSecurity.java` и `auth/TokenSecurity.java` — pepper для паролей и HMAC-хэширование auth tokens.
+- `auth/SensitiveStringCrypto.java` — AES-GCM шифрование телефона и студенческого билета в БД.
 - `profile` — изменение имени, ID и верификация по студенческому билету.
 - `users` — поиск пользователей и просмотр профиля другого пользователя.
 - `chat` — создание чатов и групп, список чатов, проверка доступа.
 - `group` — действия с группами, сейчас есть удаление группы.
 - `message` — отправка, список, редактирование, удаление, пересылка и поиск сообщений.
+- `realtime` — WebSocket `/ws` для событий обновления чатов.
 - `system/emoji` — список emoji для клиента.
 - `system/linkpreview` — базовый предпросмотр ссылок.
 - `shared` — общие ошибки и health endpoint.
@@ -74,12 +77,12 @@ mvn test
 - `POST /api/messages/{messageId}/forward`
 - `POST /api/messages/{messageId}/pin/toggle`
 - `POST /api/messages/{messageId}/reactions/toggle`
+- `WS /ws?token=<token>`
 - `GET /api/system/emojis`
 - `GET /api/system/link-preview?url=`
 
 ## Что ещё надо перенести
 
-- WebSocket realtime;
 - звонки;
 - полноценные роли и права в группах;
 - PostgreSQL-конфигурацию для сервера;

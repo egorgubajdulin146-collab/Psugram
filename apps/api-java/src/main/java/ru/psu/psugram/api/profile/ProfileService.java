@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import ru.psu.psugram.api.auth.PasswordSecurity;
 import ru.psu.psugram.api.auth.UserAccount;
 import ru.psu.psugram.api.auth.UserAccountRepository;
 import ru.psu.psugram.api.auth.UserDto;
@@ -30,15 +31,18 @@ public class ProfileService {
 
   private final UserAccountRepository users;
   private final StudentTicketValidator studentTicketValidator;
+  private final PasswordSecurity passwordSecurity;
   private final Path avatarStorageDir;
 
   public ProfileService(
     UserAccountRepository users,
     StudentTicketValidator studentTicketValidator,
+    PasswordSecurity passwordSecurity,
     @Value("${psugram.uploads.avatars-dir:./data/avatars}") String avatarStorageDir
   ) {
     this.users = users;
     this.studentTicketValidator = studentTicketValidator;
+    this.passwordSecurity = passwordSecurity;
     this.avatarStorageDir = Path.of(avatarStorageDir).toAbsolutePath().normalize();
   }
 
@@ -65,6 +69,24 @@ public class ProfileService {
       }
       user.setStudentTicket(ticket);
       user.setVerified(true);
+    }
+
+    boolean hasCurrentPassword = request.currentPassword() != null && !request.currentPassword().isBlank();
+    boolean hasNewPassword = request.newPassword() != null && !request.newPassword().isBlank();
+    if (hasCurrentPassword || hasNewPassword) {
+      if (!hasCurrentPassword || !hasNewPassword) {
+        throw new ApiException(HttpStatus.BAD_REQUEST, "Для смены пароля нужны текущий и новый пароль");
+      }
+
+      boolean passwordMatches = passwordSecurity.matches(request.currentPassword(), user.getPasswordHash());
+      if (!passwordMatches && passwordSecurity.matchesLegacyWithoutPepper(request.currentPassword(), user.getPasswordHash())) {
+        passwordMatches = true;
+      }
+      if (!passwordMatches) {
+        throw new ApiException(HttpStatus.UNAUTHORIZED, "Текущий пароль неверный");
+      }
+
+      user.setPasswordHash(passwordSecurity.hash(request.newPassword()));
     }
 
     return UserDto.from(users.save(user));

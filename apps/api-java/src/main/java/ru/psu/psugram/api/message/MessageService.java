@@ -23,6 +23,7 @@ import org.springframework.web.multipart.MultipartFile;
 import ru.psu.psugram.api.auth.UserAccount;
 import ru.psu.psugram.api.chat.ChatDialog;
 import ru.psu.psugram.api.chat.ChatService;
+import ru.psu.psugram.api.realtime.RealtimeHub;
 import ru.psu.psugram.api.shared.error.ApiException;
 
 @Service
@@ -36,17 +37,20 @@ public class MessageService {
   private final ChatService chatService;
   private final ChatMessageRepository messages;
   private final ObjectMapper objectMapper;
+  private final RealtimeHub realtimeHub;
   private final Path attachmentStorageDir;
 
   public MessageService(
     ChatService chatService,
     ChatMessageRepository messages,
     ObjectMapper objectMapper,
+    RealtimeHub realtimeHub,
     @Value("${psugram.uploads.message-attachments-dir:./data/message-attachments}") String attachmentStorageDir
   ) {
     this.chatService = chatService;
     this.messages = messages;
     this.objectMapper = objectMapper;
+    this.realtimeHub = realtimeHub;
     this.attachmentStorageDir = Path.of(attachmentStorageDir).toAbsolutePath().normalize();
   }
 
@@ -83,6 +87,7 @@ public class MessageService {
       normalizeTextKind(request.kind())
     ));
 
+    realtimeHub.broadcastChatUpdated(chat, "message.send", user.getId(), message.getId());
     return toDto(message, user);
   }
 
@@ -131,6 +136,7 @@ public class MessageService {
       normalizeDuration(kind, durationSec)
     ));
 
+    realtimeHub.broadcastChatUpdated(chat, "message.attachment", user.getId(), message.getId());
     return toDto(message, user);
   }
 
@@ -157,13 +163,17 @@ public class MessageService {
   public MessageDto edit(UserAccount user, String messageId, EditMessageRequest request) {
     ChatMessage message = requireOwnMessage(user, messageId);
     message.setText(request.text().trim());
-    return toDto(messages.save(message), user);
+    ChatMessage saved = messages.save(message);
+    realtimeHub.broadcastChatUpdated(saved.getChat(), "message.edit", user.getId(), saved.getId());
+    return toDto(saved, user);
   }
 
   @Transactional
   public void delete(UserAccount user, String messageId) {
     ChatMessage message = requireOwnMessage(user, messageId);
+    ChatDialog chat = message.getChat();
     messages.delete(message);
+    realtimeHub.broadcastChatUpdated(chat, "message.delete", user.getId(), messageId);
   }
 
   @Transactional
@@ -182,6 +192,7 @@ public class MessageService {
       source.getKind()
     ));
 
+    realtimeHub.broadcastChatUpdated(targetChat, "message.forward", user.getId(), forwarded.getId());
     return toDto(forwarded, user);
   }
 
@@ -189,7 +200,9 @@ public class MessageService {
   public MessageDto togglePin(UserAccount user, String messageId) {
     ChatMessage message = requireMemberMessage(user, messageId);
     message.setPinned(!message.isPinned());
-    return toDto(messages.save(message), user);
+    ChatMessage saved = messages.save(message);
+    realtimeHub.broadcastChatUpdated(saved.getChat(), "message.pin", user.getId(), saved.getId());
+    return toDto(saved, user);
   }
 
   @Transactional
@@ -212,7 +225,9 @@ public class MessageService {
     }
 
     message.setReactionsJson(writeReactionState(reactions));
-    return toDto(messages.save(message), user);
+    ChatMessage saved = messages.save(message);
+    realtimeHub.broadcastChatUpdated(saved.getChat(), "message.reaction", user.getId(), saved.getId());
+    return toDto(saved, user);
   }
 
   private ChatMessage requireMemberMessage(UserAccount user, String messageId) {

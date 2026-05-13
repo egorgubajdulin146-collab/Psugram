@@ -29,6 +29,10 @@ logging:
     org.hibernate.SQL: INFO
 
 psugram:
+  security:
+    password-pepper: ${PSUGRAM_PASSWORD_PEPPER:${PASSWORD_PEPPER:psugram-dev-password-pepper-change-me}}
+    token-pepper: ${PSUGRAM_TOKEN_PEPPER:psugram-dev-token-pepper-change-me}
+    data-key: ${PSUGRAM_DATA_KEY:${PSUGRAM_TOKEN_PEPPER:psugram-dev-data-key-change-me}}
   uploads:
     avatars-dir: ./data/avatars
     message-attachments-dir: ./data/message-attachments

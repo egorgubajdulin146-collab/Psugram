@@ -16,6 +16,18 @@ public interface ChatMemberRepository extends JpaRepository<ChatMember, String> 
   void deleteByChat(ChatDialog chat);
 
   @Query("""
+    select member.user.id from ChatMember member
+    where member.chat = :chat
+  """)
+  List<String> findUserIdsByChat(@Param("chat") ChatDialog chat);
+
+  @Query("""
+    select member.user.id from ChatMember member
+    where member.chat.id = :chatId
+  """)
+  List<String> findUserIdsByChatId(@Param("chatId") String chatId);
+
+  @Query("""
     select firstMember.chat from ChatMember firstMember, ChatMember secondMember
     where firstMember.chat = secondMember.chat
       and firstMember.chat.type = ru.psu.psugram.api.chat.ChatType.DIRECT

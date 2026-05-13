@@ -1,6 +1,6 @@
 # Module: Realtime (WebSocket Hub)
 
-Статус: WebSocket realtime пока не перенесён в Java backend.
+Статус: базовый WebSocket realtime перенесён в Java backend.
 
 ## Назначение
 - Push-синхронизация чата без постоянного ожидания polling.
@@ -81,6 +81,11 @@ Polling решает это частично, но дает задержки и 
 - Delivery best-effort (без гарантированной доставки и очереди подтверждений).
 - Нет внешнего pub/sub для multi-instance (все подключения в памяти одного процесса).
 - Нет отдельного presence-канала, online/offline по-прежнему вычисляется через `last_seen_at`.
+- Frontend сохраняет polling fallback, поэтому realtime используется как ускоритель синхронизации, а не единственный источник истины.
 
 ## Файлы
-- `wsHub.ts`
+- `apps/api-java/src/main/java/ru/psu/psugram/api/realtime/RealtimeHub.java`
+- `apps/api-java/src/main/java/ru/psu/psugram/api/realtime/RealtimeWebSocketHandler.java`
+- `apps/api-java/src/main/java/ru/psu/psugram/api/realtime/WebSocketConfig.java`
+- `apps/web/src/api/client.ts`
+- `apps/web/src/features/chat/ChatShell.tsx`
