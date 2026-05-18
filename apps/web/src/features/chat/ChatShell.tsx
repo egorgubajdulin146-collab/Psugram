@@ -3765,6 +3765,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     openedVideoNoteDuration > 0 ? Math.min(openedVideoNoteDuration, openedVideoNoteDuration * openedVideoNoteProgress) : 0;
   const openedVideoNoteProgressPercent = `${Math.round(openedVideoNoteProgress * 100)}%`;
   const openedVideoNotePlaying = openedVideoNote ? playingVideoNoteId === openedVideoNote.id : false;
+  const showDraftCounter = draft.length >= 1200;
 
   return (
     <div className={`messenger-layout mobile-view-${mobileView}`}>
@@ -4283,29 +4284,32 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                   ))}
                 </div>
               ) : (
-                selectedMessages.map((message) => (
-                  <article
-                    key={message.id}
-                    ref={(node) => {
-                      messageRefs.current[message.id] = node;
-                    }}
-                    className={`message-bubble ${message.mine ? "mine" : ""} ${selectedMessageId === message.id ? "selected" : ""} ${activeSearchMessageId === message.id ? "search-match-active" : ""} ${message.pinned ? "pinned" : ""} ${message.kind === "video_note" ? "video-note-message" : ""} ${message.kind === "sticker" ? "sticker-bubble" : ""} ${message.kind === "file" && message.mimeType?.startsWith("image/") ? "image-message" : ""}`}
-                    onContextMenu={(event) => handleMessageContextMenu(event, message)}
-                    onClick={() => setSelectedMessageId(message.id)}
-                  >
-                    {message.pinned ? <span className="message-pin-mark" title="Закреплено">📌</span> : null}
-                    {renderMessageBody(message)}
-                    {renderMessageReactions(message)}
-                    <footer>
-                      <time>{message.time}</time>
-                      {message.mine ? (
-                        <span className="message-status" title="Доставлено">
-                          <IconChecks size={15} stroke={2.2} />
-                        </span>
-                      ) : null}
-                    </footer>
-                  </article>
-                ))
+                <>
+                  {selectedMessages.length > 0 ? <div className="chat-day-separator">Сегодня</div> : null}
+                  {selectedMessages.map((message) => (
+                    <article
+                      key={message.id}
+                      ref={(node) => {
+                        messageRefs.current[message.id] = node;
+                      }}
+                      className={`message-bubble ${message.mine ? "mine" : ""} ${selectedMessageId === message.id ? "selected" : ""} ${activeSearchMessageId === message.id ? "search-match-active" : ""} ${message.pinned ? "pinned" : ""} ${message.kind === "video_note" ? "video-note-message" : ""} ${message.kind === "sticker" ? "sticker-bubble" : ""} ${message.kind === "file" && message.mimeType?.startsWith("image/") ? "image-message" : ""}`}
+                      onContextMenu={(event) => handleMessageContextMenu(event, message)}
+                      onClick={() => setSelectedMessageId(message.id)}
+                    >
+                      {message.pinned ? <span className="message-pin-mark" title="Закреплено">📌</span> : null}
+                      {renderMessageBody(message)}
+                      {renderMessageReactions(message)}
+                      <footer>
+                        <time>{message.time}</time>
+                        {message.mine ? (
+                          <span className="message-status" title="Доставлено">
+                            <IconChecks size={15} stroke={2.2} />
+                          </span>
+                        ) : null}
+                      </footer>
+                    </article>
+                  ))}
+                </>
               )}
             </div>
 
@@ -4452,10 +4456,14 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                   maxLength={1500}
                   rows={1}
                 />
+                {showDraftCounter ? (
+                  <span className={`draft-counter ${draft.length > 1450 ? "limit" : ""}`}>{draft.length}/1500</span>
+                ) : null}
               </div>
 
               <button className="send-button" type="submit" disabled={!draft.trim()}>
-                {editingMessageId ? "Сохранить" : "Отправить"}
+                <IconSend size={18} stroke={2} />
+                <span>{editingMessageId ? "Сохранить" : "Отправить"}</span>
               </button>
 
               <input

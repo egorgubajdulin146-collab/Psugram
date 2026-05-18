@@ -953,6 +953,19 @@
   margin-top: auto;
 }
 
+.chat-day-separator {
+  align-self: center;
+  margin: 2px 0 8px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: rgba(8, 17, 34, 0.56);
+  color: var(--text-subtle);
+  padding: 4px 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  backdrop-filter: blur(10px);
+}
+
 .pinned-message-view {
   min-height: 100%;
   display: flex;
@@ -1766,6 +1779,20 @@
   background: var(--input-focus-bg);
 }
 
+.draft-counter {
+  position: absolute;
+  inset-inline-end: 10px;
+  inset-block-end: 4px;
+  color: var(--text-subtle);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.draft-counter.limit {
+  color: #ff8aa4;
+}
+
 .emoji-picker-popover {
   position: absolute;
   left: 0;
@@ -1896,6 +1923,22 @@
   padding: 0 14px;
   cursor: pointer;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-weight: 700;
+  transition: border-color 0.18s ease, transform 0.18s ease, opacity 0.18s ease;
+}
+
+.send-button:disabled {
+  opacity: 0.54;
+  cursor: not-allowed;
+}
+
+.send-button:hover:not(:disabled) {
+  border-color: var(--accent-soft);
+  transform: translateY(-1px);
 }
 
 .recording-status-bar {
@@ -3394,12 +3437,10 @@
     min-inline-size: 42px;
     block-size: 38px;
     padding: 0 11px;
-    font-size: 0;
   }
 
-  .send-button::after {
-    content: "➤";
-    font-size: 1rem;
+  .send-button span {
+    display: none;
   }
 
   .emoji-picker-popover {
