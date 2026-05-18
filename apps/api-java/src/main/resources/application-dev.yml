@@ -1,0 +1,9 @@
+spring:
+  h2:
+    console:
+      enabled: true
+
+logging:
+  level:
+    org.springframework.security: INFO
+    org.hibernate.SQL: INFO

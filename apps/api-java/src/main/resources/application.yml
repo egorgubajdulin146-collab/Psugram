@@ -14,7 +14,7 @@ spring:
         format_sql: true
   h2:
     console:
-      enabled: true
+      enabled: false
       path: /h2-console
   jackson:
     serialization:
@@ -33,6 +33,7 @@ psugram:
     password-pepper: ${PSUGRAM_PASSWORD_PEPPER:${PASSWORD_PEPPER:psugram-dev-password-pepper-change-me}}
     token-pepper: ${PSUGRAM_TOKEN_PEPPER:psugram-dev-token-pepper-change-me}
     data-key: ${PSUGRAM_DATA_KEY:${PSUGRAM_TOKEN_PEPPER:psugram-dev-data-key-change-me}}
+    allowed-origins: ${PSUGRAM_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,https://psugram.94.232.41.79.nip.io}
   uploads:
     avatars-dir: ./data/avatars
     message-attachments-dir: ./data/message-attachments

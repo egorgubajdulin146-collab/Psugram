@@ -598,6 +598,25 @@ function getMediaErrorHint(error: unknown, kind: "voice" | "video_note"): string
   return kind === "voice" ? "Не удалось включить микрофон" : "Не удалось включить камеру/микрофон";
 }
 
+function getCallMediaErrorHint(error: unknown): string {
+  const originHint = getMediaOriginHint("voice");
+  if (originHint) {
+    return originHint.replace("Голосовые", "Звонки");
+  }
+
+  if (error instanceof DOMException) {
+    if (error.name === "NotAllowedError" || error.name === "SecurityError") {
+      return "Разрешите доступ к микрофону для звонка";
+    }
+
+    if (error.name === "NotFoundError" || error.name === "DevicesNotFoundError") {
+      return "Микрофон для звонка не найден";
+    }
+  }
+
+  return "Не удалось включить микрофон для звонка";
+}
+
 function buildInitialDialogs(displayName: string): DialogItem[] {
   return [
     {
@@ -2557,9 +2576,9 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         startedAt: Date.now(),
         status: "connecting"
       });
-    } catch {
-      setUiHint("Не удалось принять звонок");
+    } catch (error) {
       cleanupCall(true, "decline");
+      setUiHint(getCallMediaErrorHint(error));
     }
   }
 
@@ -2611,9 +2630,9 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       const offer = await peer.createOffer();
       await peer.setLocalDescription(offer);
       sendCallSignal(dmId, peerUserId, callId, "offer", { sdp: offer.sdp ?? "" });
-    } catch {
+    } catch (error) {
       cleanupCall(false);
-      setUiHint("Не удалось получить доступ к микрофону");
+      setUiHint(getCallMediaErrorHint(error));
     }
   }
 

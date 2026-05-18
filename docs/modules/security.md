@@ -6,8 +6,8 @@
 - Базовая защита API на уровне MVP.
 - Хэширование паролей.
 - Шифрование чувствительных полей пользователя в БД.
-- Ограничение флуда через rate limit.
-- Аудит ключевых действий.
+- Базовые browser security headers.
+- Настройки CORS через allowlist.
 
 ## Важная идея
 
@@ -15,8 +15,8 @@
 1. authentication (кто ты),
 2. authorization (что тебе можно),
 3. защита данных at rest,
-4. защита от abuse,
-5. наблюдаемость через audit.
+4. защита браузера заголовками,
+5. аккуратная настройка доступа между frontend и API.
 
 Если убрать хотя бы один слой, система заметно слабее.
 
@@ -45,18 +45,27 @@
 - media URL и WebSocket `/ws?token=...` проверяют тот же token hash;
 - raw token хранится только у клиента, серверная БД хранит HMAC.
 
+#### Security headers и CORS
+- API отвечает с `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, `Content-Security-Policy`, `Permissions-Policy` и `Cross-Origin-Opener-Policy`;
+- HSTS отдаётся Spring Security для HTTPS-запросов, но финально его всё равно нужно держать на reverse proxy;
+- CORS больше не открыт на `*`: список origin задаётся через `PSUGRAM_ALLOWED_ORIGINS`;
+- H2 console выключена по умолчанию и включается только локально через `SPRING_PROFILES_ACTIVE=dev`.
+
 ## Что защищено, а что нет
 
 Защищено:
 - пароли в БД не в открытом виде;
 - auth tokens в БД не в открытом виде;
 - телефон и номер студенческого билета в БД шифруются;
+- H2 console не торчит в default/prod-конфигурации;
+- браузер получает базовые защитные headers;
 - deploy-секреты лежат вне репозитория.
 
 Не защищено (пока):
 - end-to-end confidentiality (сервер может читать расшифрованный контент);
 - публичные идентификаторы пользователей и чатов не шифруются, потому что используются для связей, поиска и API URL;
 - централизованный distributed rate-limit;
+- audit log важных действий;
 - полноценная secret rotation и key management.
 
 ## Ограничения MVP

@@ -30,6 +30,12 @@ Frontend собирается в `apps/web/dist`.
 mvn -f apps/api-java/pom.xml spring-boot:run
 ```
 
+Если нужна H2 console локально, запускай backend с dev-профилем:
+
+```bash
+SPRING_PROFILES_ACTIVE=dev mvn -f apps/api-java/pom.xml spring-boot:run
+```
+
 Проверка:
 
 ```bash
@@ -71,10 +77,6 @@ server {
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   }
 
-  location /h2-console/ {
-    proxy_pass http://127.0.0.1:8080;
-  }
-
   location / {
     try_files $uri /index.html;
   }
@@ -91,6 +93,7 @@ server {
 
 - PostgreSQL вместо локальной H2.
 - `systemd` unit для Java backend.
-- HTTPS + HSTS.
+- HTTPS + HSTS на reverse proxy.
+- `PSUGRAM_ALLOWED_ORIGINS` со списком разрешённых frontend origin, если API и frontend открыты на разных доменах.
 - Резервные копии БД.
 - Логи и мониторинг состояния API.
