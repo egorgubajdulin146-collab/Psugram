@@ -8,11 +8,56 @@
 
 .auth-layout {
   min-height: 100vh;
-  padding: 24px;
+  padding: clamp(18px, 4vw, 44px);
   display: grid;
-  place-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(380px, 500px);
+  align-items: center;
+  gap: clamp(24px, 6vw, 72px);
   position: relative;
   overflow: hidden;
+}
+
+.auth-product-panel {
+  width: min(680px, 100%);
+}
+
+.auth-product-panel h1 {
+  margin: 0;
+  font-size: clamp(2rem, 6vw, 4.6rem);
+  line-height: 0.96;
+  letter-spacing: 0;
+}
+
+.auth-lead {
+  margin-top: 24px;
+  max-width: 620px;
+  color: var(--text-subtle);
+  font-size: clamp(1rem, 1.7vw, 1.22rem);
+  line-height: 1.6;
+}
+
+.auth-feature-grid {
+  margin-top: 28px;
+}
+
+.auth-feature {
+  min-height: 76px;
+  padding: 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  display: grid;
+  align-content: space-between;
+  color: var(--text-main);
+  background: rgba(16, 30, 55, 0.54);
+}
+
+.auth-feature svg {
+  color: var(--accent);
+}
+
+.auth-feature span {
+  font-weight: 700;
+  line-height: 1.25;
 }
 
 .ambient-shape {
@@ -38,10 +83,10 @@
 }
 
 .auth-card {
-  width: min(560px, 100%);
-  border-radius: 22px;
+  width: min(500px, 100%);
+  border-radius: 8px;
   border: 1px solid var(--line);
-  padding: 30px;
+  padding: clamp(20px, 4vw, 30px);
   background: var(--card-strong);
   box-shadow: var(--shadow);
   backdrop-filter: blur(12px);
@@ -2665,6 +2710,22 @@
 }
 
 @media (max-width: 900px) {
+  .auth-layout {
+    grid-template-columns: 1fr;
+    align-items: start;
+    gap: 22px;
+    overflow: auto;
+  }
+
+  .auth-product-panel,
+  .auth-card {
+    width: 100%;
+  }
+
+  .auth-product-panel h1 {
+    max-width: 620px;
+  }
+
   .messenger-layout {
     height: auto;
     min-height: 100vh;
@@ -2720,6 +2781,39 @@
 @media (max-width: 720px) {
   body {
     overflow: hidden;
+  }
+
+  .auth-layout {
+    min-height: var(--psugram-viewport-height, 100dvh);
+    padding: 18px;
+    overflow: auto;
+  }
+
+  .auth-card {
+    order: -1;
+    padding: 16px;
+  }
+
+  .auth-feature-grid {
+    margin-top: 18px;
+  }
+
+  .auth-feature {
+    min-height: 58px;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    align-content: center;
+    gap: 10px;
+  }
+
+  .auth-product-panel h1 {
+    font-size: 2.25rem;
+    line-height: 1.02;
+  }
+
+  .auth-lead {
+    margin-top: 16px;
+    font-size: 0.98rem;
   }
 
   .messenger-layout {

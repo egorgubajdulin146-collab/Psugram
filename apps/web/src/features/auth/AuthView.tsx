@@ -1,4 +1,32 @@
 import { FormEvent, useMemo, useState } from "react";
+import {
+  Alert,
+  Badge,
+  Box,
+  Button,
+  Checkbox,
+  Divider,
+  Group,
+  Paper,
+  PasswordInput,
+  SegmentedControl,
+  SimpleGrid,
+  Stack,
+  Text,
+  TextInput,
+  ThemeIcon,
+  Title
+} from "@mantine/core";
+import {
+  IconAlertTriangle,
+  IconLock,
+  IconMessageCircle2,
+  IconPhone,
+  IconSchool,
+  IconShieldCheck,
+  IconSparkles,
+  IconUser
+} from "@tabler/icons-react";
 import { login, register } from "../../api/client";
 import { User } from "../../types";
 
@@ -29,7 +57,7 @@ export function AuthView({ onAuthenticated }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   const submitLabel = useMemo(
-    () => (mode === "login" ? "Войти в PSUgram" : "Создать аккаунт"),
+    () => (mode === "login" ? "Войти" : "Создать аккаунт"),
     [mode]
   );
 
@@ -70,107 +98,157 @@ export function AuthView({ onAuthenticated }: Props) {
   }
 
   return (
-    <div className="auth-layout">
-      <div className="ambient-shape ambient-left" />
-      <div className="ambient-shape ambient-right" />
+    <Box className="auth-layout">
+      <section className="auth-product-panel" aria-label="О PSUgram">
+        <Group gap="sm">
+          <ThemeIcon size={42} radius="md" color="cyan" variant="light">
+            <IconMessageCircle2 size={24} stroke={1.8} />
+          </ThemeIcon>
+          <Box>
+            <Text className="eyebrow">PSUGRAM WEB</Text>
+            <Title order={1}>Учебный мессенджер PSU</Title>
+          </Box>
+        </Group>
 
-      <div className="auth-card">
-        <div className="auth-title-block">
-          <p className="eyebrow">PSUGRAM WEB MVP</p>
-          <h1>Учебный мессенджер PSU</h1>
-          <p className="subtitle">
-            Регистрация по номеру телефона. Личные чаты и группы в стиле Telegram.
-          </p>
-        </div>
+        <Text className="auth-lead">
+          Личные чаты, группы, голосовые, кружки и звонки в одном аккуратном интерфейсе.
+          PSUgram остаётся учебным проектом, но ощущается как нормальный рабочий мессенджер.
+        </Text>
 
-        <div className="auth-switch">
-          <button
-            type="button"
-            className={mode === "login" ? "active" : ""}
-            onClick={() => setMode("login")}
+        <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm" className="auth-feature-grid">
+          <div className="auth-feature">
+            <IconShieldCheck size={22} stroke={1.8} />
+            <span>Защищённые токены</span>
+          </div>
+          <div className="auth-feature">
+            <IconSparkles size={22} stroke={1.8} />
+            <span>Живой realtime</span>
+          </div>
+          <div className="auth-feature">
+            <IconSchool size={22} stroke={1.8} />
+            <span>Учебный формат</span>
+          </div>
+        </SimpleGrid>
+      </section>
+
+      <Paper className="auth-card" shadow="xl" withBorder>
+        <Stack gap="lg">
+          <Group justify="space-between" align="flex-start">
+            <Box>
+              <Badge variant="light" color="cyan" radius="sm">
+                {mode === "login" ? "Вход" : "Регистрация"}
+              </Badge>
+              <Title order={2} mt={10}>
+                {mode === "login" ? "С возвращением" : "Новый аккаунт"}
+              </Title>
+              <Text c="dimmed" size="sm" mt={4}>
+                {mode === "login"
+                  ? "Войди по номеру телефона и продолжай переписку."
+                  : "Создай профиль, чтобы открыть личные чаты и группы."}
+              </Text>
+            </Box>
+            <ThemeIcon size={44} radius="md" color="cyan" variant="light">
+              <IconLock size={24} stroke={1.8} />
+            </ThemeIcon>
+          </Group>
+
+          <SegmentedControl
+            fullWidth
+            value={mode}
+            onChange={(value) => {
+              setMode(value as AuthMode);
+              setError(null);
+            }}
+            data={[
+              { label: "Вход", value: "login" },
+              { label: "Регистрация", value: "register" }
+            ]}
+          />
+
+          <Alert
+            color="pink"
+            variant="light"
+            icon={<IconAlertTriangle size={18} stroke={1.8} />}
+            title="Важно"
           >
-            Вход
-          </button>
-          <button
-            type="button"
-            className={mode === "register" ? "active" : ""}
-            onClick={() => setMode("register")}
-          >
-            Регистрация
-          </button>
-        </div>
+            Учебный проект PSU. Не используйте реальные пароли и не отправляйте
+            чувствительные данные в сообщения.
+          </Alert>
 
-        <div className="security-notice" role="note" aria-label="Предупреждение">
-          <p className="security-notice-title">Важно</p>
-          <p>
-            Учебный проект PSU. Не используйте реальные пароли и не отправляйте чувствительные
-            данные в сообщения.
-          </p>
-        </div>
-
-        <form className="auth-form" onSubmit={handleSubmit}>
-          <label>
-            Номер телефона
-            <input
-              autoComplete="tel"
-              placeholder="например: +79991234567"
-              value={phoneValue}
-              onChange={(event) => setPhoneValue(event.target.value)}
-              required
-              inputMode="tel"
-            />
-          </label>
-
-          {mode === "register" ? (
-            <label>
-              Имя в профиле
-              <input
-                placeholder="как вас показывать в чатах"
-                value={displayName}
-                onChange={(event) => setDisplayName(event.target.value)}
-                minLength={2}
-                maxLength={32}
+          <form onSubmit={handleSubmit}>
+            <Stack gap="md">
+              <TextInput
+                label="Номер телефона"
+                autoComplete="tel"
+                placeholder="+79991234567"
+                value={phoneValue}
+                onChange={(event) => setPhoneValue(event.target.value)}
+                required
+                inputMode="tel"
+                leftSection={<IconPhone size={18} stroke={1.8} />}
               />
-            </label>
-          ) : null}
 
-          <label>
-            Пароль
-            <input
-              type="password"
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-              minLength={6}
-              maxLength={72}
-            />
-            <small className="password-warning">
-              Используйте отдельный пароль только для этого учебного сервиса.
-            </small>
-          </label>
+              {mode === "register" ? (
+                <TextInput
+                  label="Имя в профиле"
+                  placeholder="как вас показывать в чатах"
+                  value={displayName}
+                  onChange={(event) => setDisplayName(event.target.value)}
+                  minLength={2}
+                  maxLength={32}
+                  leftSection={<IconUser size={18} stroke={1.8} />}
+                />
+              ) : null}
 
-          <label className="consent-row">
-            <input
-              type="checkbox"
-              checked={acceptedSafetyNotice}
-              onChange={(event) => {
-                setAcceptedSafetyNotice(event.target.checked);
-                if (error) {
-                  setError(null);
-                }
-              }}
-            />
-            <span>Я подтверждаю, что понимаю учебный формат проекта.</span>
-          </label>
+              <PasswordInput
+                label="Пароль"
+                description="Используйте отдельный пароль только для этого учебного сервиса."
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+                minLength={6}
+                maxLength={72}
+                leftSection={<IconLock size={18} stroke={1.8} />}
+              />
 
-          {error ? <p className="form-error">{error}</p> : null}
+              <Checkbox
+                checked={acceptedSafetyNotice}
+                onChange={(event) => {
+                  setAcceptedSafetyNotice(event.target.checked);
+                  if (error) {
+                    setError(null);
+                  }
+                }}
+                label="Я подтверждаю, что понимаю учебный формат проекта."
+              />
 
-          <button className="submit-button" type="submit" disabled={loading || !acceptedSafetyNotice}>
-            {loading ? "Подключаемся..." : submitLabel}
-          </button>
-        </form>
-      </div>
-    </div>
+              {error ? (
+                <Alert color="red" variant="light" icon={<IconAlertTriangle size={18} stroke={1.8} />}>
+                  {error}
+                </Alert>
+              ) : null}
+
+              <Button
+                type="submit"
+                size="md"
+                fullWidth
+                loading={loading}
+                disabled={!acceptedSafetyNotice}
+                leftSection={<IconMessageCircle2 size={18} stroke={1.8} />}
+              >
+                {submitLabel}
+              </Button>
+            </Stack>
+          </form>
+
+          <Divider />
+
+          <Text size="xs" c="dimmed" ta="center">
+            PSUgram хранит токен входа локально и не просит лишних разрешений до записи медиа.
+          </Text>
+        </Stack>
+      </Paper>
+    </Box>
   );
 }
