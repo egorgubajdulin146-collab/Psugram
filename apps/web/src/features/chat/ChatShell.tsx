@@ -983,6 +983,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [videoStartedAt, setVideoStartedAt] = useState<number | null>(null);
   const [recordingTick, setRecordingTick] = useState(0);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [stickerSearch, setStickerSearch] = useState("");
   const [activeStickerPackId, setActiveStickerPackId] = useState(STICKER_PACKS[0]?.id ?? "psu");
   const [customStickers, setCustomStickers] = useState<StickerItem[]>(() => loadCustomStickers(customStickersKey));
   const [recentStickerKeys, setRecentStickerKeys] = useState<string[]>(() => {
@@ -1094,6 +1095,17 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           ...sticker,
           packId: activeStickerPack.id
         }));
+  const displayedStickerItems = useMemo(() => {
+    const q = stickerSearch.trim().toLowerCase();
+    const source = activeStickerPackId === "recent" ? recentStickers : activeStickerItems;
+    if (!q) {
+      return source;
+    }
+
+    return source.filter((sticker) =>
+      [sticker.title, sticker.key, sticker.fileName ?? ""].join(" ").toLowerCase().includes(q)
+    );
+  }, [activeStickerItems, activeStickerPackId, recentStickers, stickerSearch]);
   const chatMediaItems = useMemo<ChatMediaItem[]>(() => {
     return selectedMessages
       .map<ChatMediaItem | null>((message) => {
@@ -1150,19 +1162,27 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const activeSearchMessageId = chatSearchMatches[chatSearchIndex] ?? null;
 
   const filteredDialogs = useMemo(() => {
+    const q = search.trim().toLowerCase();
     return dialogs.filter((item) => {
-      if (item.folderId !== activeFolderId) {
+      if (!q && item.folderId !== activeFolderId) {
         return false;
       }
 
-      if (!search.trim()) {
+      if (!q) {
         return true;
       }
 
-      const q = search.trim().toLowerCase();
-      return item.title.toLowerCase().includes(q) || item.subtitle.toLowerCase().includes(q);
+      return [
+        item.title,
+        item.subtitle,
+        item.type === "group" ? "группа group" : "чат личный direct",
+        folders.find((folder) => folder.id === item.folderId)?.name ?? ""
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(q);
     });
-  }, [activeFolderId, dialogs, search]);
+  }, [activeFolderId, dialogs, folders, search]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -3601,9 +3621,14 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
     if (message.kind === "voice") {
       const fallbackDurationSec = voiceDurations[message.id] ?? message.durationSec;
-      const progress = voiceProgress[message.id] ?? 1;
+      const voiceDurationSec = Math.max(0, fallbackDurationSec ?? 0);
+      const progress = voiceProgress[message.id] ?? 0;
       const progressPercent = `${Math.round(clampProgress(progress) * 100)}%`;
       const isPlaying = playingVoiceId === message.id;
+      const voiceElapsedSec = voiceDurationSec > 0 ? Math.min(voiceDurationSec, voiceDurationSec * clampProgress(progress)) : 0;
+      const voiceTimeLabel = isPlaying || progress > 0
+        ? `${formatPlaybackTime(voiceElapsedSec)} / ${formatPlaybackTime(voiceDurationSec || fallbackDurationSec)}`
+        : formatDuration(fallbackDurationSec);
       const renderVoiceWaveBars = (prefix: string) => Array.from({ length: 42 }).map((_, index) => (
         <span
           key={`${prefix}-${index}`}
@@ -3623,7 +3648,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               onClick={(event) => handleInlineMediaToggle(message.id, fallbackDurationSec, event)}
               aria-label={isPlaying ? "Поставить голосовое на паузу" : "Воспроизвести голосовое"}
             >
-              {isPlaying ? "❚❚" : "▶"}
+              {isPlaying ? <IconPlayerPauseFilled size={16} /> : <IconPlayerPlayFilled size={16} />}
             </button>
             <span className="voice-note-main">
               <span
@@ -3634,7 +3659,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 <span className="voice-wave-layer voice-wave-base">{renderVoiceWaveBars("base")}</span>
                 <span className="voice-wave-layer voice-wave-fill">{renderVoiceWaveBars("fill")}</span>
               </span>
-              <small>{formatDuration(fallbackDurationSec)}</small>
+              <small>{voiceTimeLabel}</small>
             </span>
             {message.mediaUrl ? (
               <audio
@@ -3862,16 +3887,24 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           </div>
           <div className="mobile-settings-list">
             <button type="button" className={theme === "dark" ? "active" : ""} onClick={() => setTheme("dark")}>
-              Тёмная тема
+              <strong>Тёмная тема</strong>
+              <span>Синий ночной интерфейс</span>
             </button>
             <button type="button" className={theme === "light" ? "active" : ""} onClick={() => setTheme("light")}>
-              Светлая тема
+              <strong>Светлая тема</strong>
+              <span>Белый режим для дня</span>
             </button>
             <button type="button" onClick={handleProfileSettings}>
-              Редактировать профиль
+              <strong>Профиль</strong>
+              <span>Имя, ID, фото и студенческий</span>
+            </button>
+            <button type="button" onClick={() => stickerInputRef.current?.click()}>
+              <strong>Стикеры</strong>
+              <span>Добавить свой PNG, WEBP или GIF</span>
             </button>
             <button type="button" className="danger" onClick={onLogout}>
-              Выйти
+              <strong>Выйти</strong>
+              <span>Завершить текущую сессию</span>
             </button>
           </div>
         </div>
@@ -3963,7 +3996,9 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           ) : null}
 
           {filteredDialogs.length === 0 ? (
-            <p className="empty-list">В этой папке пока нет чатов</p>
+            <p className="empty-list">
+              {search.trim() ? "Чаты не найдены. Можно открыть нового человека выше." : "В этой папке пока нет чатов"}
+            </p>
           ) : null}
 
           {filteredDialogs.map((item) => (
@@ -4479,13 +4514,20 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                         ＋
                       </button>
                     </div>
+                    <input
+                      className="sticker-search-input"
+                      type="text"
+                      value={stickerSearch}
+                      onChange={(event) => setStickerSearch(event.target.value)}
+                      placeholder="Найти стикер"
+                    />
                     {activeStickerPackId === "custom" ? (
                       <button type="button" className="sticker-add-button" onClick={() => stickerInputRef.current?.click()}>
                         ＋ Добавить стикер
                       </button>
                     ) : null}
                     <div className="sticker-grid">
-                      {(activeStickerPackId === "recent" ? recentStickers : activeStickerItems).map((sticker) => (
+                      {displayedStickerItems.map((sticker) => (
                         <button
                           key={sticker.key}
                           type="button"
@@ -4503,10 +4545,13 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                         </button>
                       ))}
                     </div>
-                    {activeStickerPackId === "recent" && recentStickers.length === 0 ? (
+                    {displayedStickerItems.length === 0 && stickerSearch.trim() ? (
+                      <p className="sticker-empty">Ничего не найдено</p>
+                    ) : null}
+                    {activeStickerPackId === "recent" && recentStickers.length === 0 && !stickerSearch.trim() ? (
                       <p className="sticker-empty">Недавних стикеров пока нет</p>
                     ) : null}
-                    {activeStickerPackId === "custom" && customStickers.length === 0 ? (
+                    {activeStickerPackId === "custom" && customStickers.length === 0 && !stickerSearch.trim() ? (
                       <p className="sticker-empty">Добавь PNG, JPG, WEBP или GIF</p>
                     ) : null}
                   </div>
@@ -4699,7 +4744,11 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               >
                 {contextMenuMessage.pinned ? "Открепить" : "Закрепить"}
               </button>
-              <button type="button" onClick={() => handleStartEdit(contextMenuMessage)}>
+              <button
+                type="button"
+                onClick={() => handleStartEdit(contextMenuMessage)}
+                disabled={!contextMenuMessage.mine || contextMenuMessage.kind !== "text"}
+              >
                 Изменить
               </button>
               <button type="button" onClick={() => handleOpenForward(contextMenuMessage)}>
@@ -5044,11 +5093,36 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
                   {profileModalSection === "settings" ? (
                     <div className="profile-modal-settings">
-                      <p>Оформление и медиа профиля</p>
+                      <p>Оформление и медиа</p>
+                      <div className="profile-modal-theme-row">
+                        <button type="button" className={theme === "dark" ? "active" : ""} onClick={() => setTheme("dark")}>
+                          Тёмная
+                        </button>
+                        <button type="button" className={theme === "light" ? "active" : ""} onClick={() => setTheme("light")}>
+                          Светлая
+                        </button>
+                      </div>
                       <div className="profile-modal-media-row">
                         <button type="button" onClick={() => avatarInputRef.current?.click()}>
                           Фото профиля
                         </button>
+                        <button type="button" onClick={() => stickerInputRef.current?.click()}>
+                          Добавить стикер
+                        </button>
+                      </div>
+                      <div className="settings-summary-grid">
+                        <span>
+                          <strong>{customStickers.length}</strong>
+                          своих стикеров
+                        </span>
+                        <span>
+                          <strong>{recentStickerKeys.length}</strong>
+                          недавних
+                        </span>
+                        <span>
+                          <strong>{theme === "dark" ? "Dark" : "Light"}</strong>
+                          тема
+                        </span>
                       </div>
                       <button type="button" className="logout-button settings-logout" onClick={onLogout}>
                         Выйти
