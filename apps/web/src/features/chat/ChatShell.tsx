@@ -7,13 +7,18 @@ import {
   IconPaperclip,
   IconPencil,
   IconPhone,
+  IconPlayerPauseFilled,
+  IconPlayerPlayFilled,
   IconPinned,
   IconPlus,
   IconSearch,
+  IconSend,
   IconSettings,
+  IconSquareRoundedFilled,
   IconUserCircle,
   IconUsers,
-  IconVideo
+  IconVideo,
+  IconX
 } from "@tabler/icons-react";
 import { EmojiPicker } from "../emoji/EmojiPicker";
 import { DmCallIceCandidate, RealtimeEvent, SearchUser, SystemEmoji, User } from "../../types";
@@ -172,6 +177,7 @@ const RECENT_STICKERS_KEY = "psugram_recent_stickers_v1";
 const CUSTOM_STICKERS_KEY_PREFIX = "psugram_custom_stickers_v1";
 const SELF_DIALOG_ID = "dm-self";
 const CUSTOM_STICKER_MAX_BYTES = 1024 * 1024;
+const VIDEO_NOTE_SOFT_LIMIT_SECONDS = 60;
 const CALL_ICE_SERVERS: RTCIceServer[] = [
   { urls: "stun:stun.l.google.com:19302" },
   { urls: "stun:stun1.l.google.com:19302" }
@@ -924,6 +930,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const chatSearchInputRef = useRef<HTMLInputElement | null>(null);
   const composerFieldRef = useRef<HTMLDivElement | null>(null);
   const circlePreviewRef = useRef<HTMLVideoElement | null>(null);
+  const openedVideoNotePlayerRef = useRef<HTMLVideoElement | null>(null);
   const remoteCallAudioRef = useRef<HTMLAudioElement | null>(null);
   const realtimeSocketRef = useRef<WebSocket | null>(null);
 
@@ -2872,6 +2879,35 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     });
   }
 
+  function handleCloseVideoNote() {
+    openedVideoNotePlayerRef.current?.pause();
+    setPlayingVideoNoteId(null);
+    setOpenedVideoNote(null);
+  }
+
+  function handleToggleOpenedVideoNote(event: ReactMouseEvent<HTMLButtonElement>) {
+    event.stopPropagation();
+
+    const video = openedVideoNotePlayerRef.current;
+    if (!video || !openedVideoNote) {
+      return;
+    }
+
+    if (video.paused) {
+      if (video.ended) {
+        video.currentTime = 0;
+      }
+      setPlayingVideoNoteId(openedVideoNote.id);
+      setVideoNoteProgressValue(openedVideoNote.id, getVideoProgress(video, openedVideoNote.durationSec));
+      void video.play();
+      return;
+    }
+
+    video.pause();
+    setPlayingVideoNoteId(null);
+    setVideoNoteProgressValue(openedVideoNote.id, getVideoProgress(video, openedVideoNote.durationSec));
+  }
+
   function handleFileButtonClick() {
     fileInputRef.current?.click();
   }
@@ -3168,7 +3204,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         setUiHint("Кружок отправлен");
       };
 
-      recorder.start();
+      recorder.start(1000);
     } catch (error) {
       setRecordingVideoNote(false);
       setVideoStartedAt(null);
@@ -3577,7 +3613,9 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                   setVideoNoteProgressValue(message.id, getVideoProgress(event.currentTarget, videoFallbackDurationSec));
                 }}
               />
-              <span className="video-note-play">{isVideoNotePlaying ? "❚❚" : "▶"}</span>
+              <span className="video-note-play">
+                {isVideoNotePlaying ? <IconPlayerPauseFilled size={16} /> : <IconPlayerPlayFilled size={16} />}
+              </span>
               <span className="video-note-duration">{formatPlaybackTime(videoElapsedSec)}</span>
             </button>
           ) : (
@@ -3618,6 +3656,10 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const liveVoiceDuration = Math.max(1, Math.floor((recordingNow - (voiceStartedAt ?? recordingNow)) / 1000));
   const liveVideoDuration = Math.max(1, Math.floor((recordingNow - (videoStartedAt ?? recordingNow)) / 1000));
   const liveCallDuration = Math.max(1, Math.floor((recordingNow - (activeCall?.startedAt ?? recordingNow)) / 1000));
+  const liveVideoProgressPercent = `${Math.min(
+    100,
+    Math.round((liveVideoDuration / VIDEO_NOTE_SOFT_LIMIT_SECONDS) * 100)
+  )}%`;
   const openedVideoNoteProgress = openedVideoNote ? clampProgress(videoNoteProgress[openedVideoNote.id] ?? 0) : 0;
   const openedVideoNoteDuration = openedVideoNote
     ? Math.max(0, videoNoteDurations[openedVideoNote.id] ?? openedVideoNote.durationSec ?? 0)
@@ -3625,6 +3667,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const openedVideoNoteElapsed =
     openedVideoNoteDuration > 0 ? Math.min(openedVideoNoteDuration, openedVideoNoteDuration * openedVideoNoteProgress) : 0;
   const openedVideoNoteProgressPercent = `${Math.round(openedVideoNoteProgress * 100)}%`;
+  const openedVideoNotePlaying = openedVideoNote ? playingVideoNoteId === openedVideoNote.id : false;
 
   return (
     <div className={`messenger-layout mobile-view-${mobileView}`}>
@@ -3952,7 +3995,10 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           {recordingVideoNote ? (
             <div className="circle-record-overlay" role="status" aria-live="polite">
               <div className="circle-record-card">
-                <div className="circle-preview-shell">
+                <div
+                  className="circle-preview-shell"
+                  style={{ "--video-note-progress": liveVideoProgressPercent } as CSSProperties}
+                >
                   <video
                     ref={circlePreviewRef}
                     className="circle-preview-video"
@@ -3964,22 +4010,28 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 </div>
                 <p>Запись кружка</p>
                 <strong>{formatDuration(liveVideoDuration)}</strong>
-                <button
-                  type="button"
-                  className="circle-stop-button"
-                  onClick={() => {
-                    void handleVideoNoteToggle();
-                  }}
-                >
-                  Остановить и отправить
-                </button>
-                <button
-                  type="button"
-                  className="circle-cancel-button"
-                  onClick={() => stopVideoNoteRecording(false)}
-                >
-                  Отменить
-                </button>
+                <div className="circle-record-actions">
+                  <button
+                    type="button"
+                    className="circle-cancel-button"
+                    onClick={() => stopVideoNoteRecording(false)}
+                    aria-label="Отменить кружок"
+                  >
+                    <IconX size={18} stroke={2} />
+                    Отменить
+                  </button>
+                  <button
+                    type="button"
+                    className="circle-stop-button"
+                    onClick={() => {
+                      void handleVideoNoteToggle();
+                    }}
+                    aria-label="Остановить и отправить кружок"
+                  >
+                    <IconSend size={18} stroke={2} />
+                    Отправить
+                  </button>
+                </div>
               </div>
             </div>
           ) : null}
@@ -4183,7 +4235,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                   }}
                   disabled={recordingVoice}
                 >
-                  {recordingVideoNote ? "⏹" : <IconVideo size={20} stroke={1.8} />}
+                  {recordingVideoNote ? <IconSquareRoundedFilled size={16} /> : <IconVideo size={20} stroke={1.8} />}
                 </button>
               </div>
 
@@ -4358,13 +4410,17 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           ) : null}
 
           {openedVideoNote ? (
-            <div className="video-modal-backdrop" onClick={() => setOpenedVideoNote(null)}>
+            <div className="video-modal-backdrop video-note-modal" onClick={handleCloseVideoNote}>
+              <button type="button" className="video-modal-close" onClick={handleCloseVideoNote} aria-label="Закрыть кружок">
+                <IconX size={22} stroke={2} />
+              </button>
               <div
-                className="video-modal-circle-wrap"
+                className={`video-modal-circle-wrap ${openedVideoNotePlaying ? "" : "paused"}`}
                 style={{ "--video-note-progress": openedVideoNoteProgressPercent } as CSSProperties}
                 onClick={(event) => event.stopPropagation()}
               >
                 <video
+                  ref={openedVideoNotePlayerRef}
                   autoPlay
                   playsInline
                   src={openedVideoNote.url}
@@ -4382,6 +4438,14 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                     setVideoNoteProgressValue(openedVideoNote.id, getVideoProgress(event.currentTarget, openedVideoNote.durationSec));
                   }}
                 />
+                <button
+                  type="button"
+                  className="video-modal-toggle"
+                  onClick={handleToggleOpenedVideoNote}
+                  aria-label={openedVideoNotePlaying ? "Пауза" : "Воспроизвести"}
+                >
+                  {openedVideoNotePlaying ? <IconPlayerPauseFilled size={28} /> : <IconPlayerPlayFilled size={28} />}
+                </button>
               </div>
               <p className="video-modal-duration">
                 {formatPlaybackTime(openedVideoNoteElapsed)} / {formatPlaybackTime(openedVideoNoteDuration || openedVideoNote.durationSec)}
