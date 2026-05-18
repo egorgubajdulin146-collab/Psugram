@@ -1432,8 +1432,10 @@
 }
 
 .message-status {
-  font-size: 0.78rem;
-  letter-spacing: -0.08em;
+  inline-size: 16px;
+  block-size: 14px;
+  display: inline-grid;
+  place-items: center;
   color: rgba(183, 221, 255, 0.9);
 }
 
@@ -1591,6 +1593,73 @@
   grid-template-rows: minmax(0, 1fr) auto;
   overflow: hidden;
   flex: 1;
+  position: relative;
+}
+
+.chat-stream.dragging-file {
+  border-color: color-mix(in srgb, var(--accent-strong) 58%, var(--line));
+}
+
+.chat-drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(6, 14, 27, 0.54);
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+}
+
+.chat-drop-target {
+  inline-size: min(320px, 100%);
+  border: 1px dashed color-mix(in srgb, var(--accent-strong) 64%, transparent);
+  border-radius: 8px;
+  background: rgba(12, 24, 46, 0.9);
+  color: var(--text-main);
+  box-shadow: var(--shadow);
+  padding: 18px;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.chat-drop-target svg {
+  color: var(--accent-strong);
+}
+
+.chat-drop-target strong {
+  font-size: 1.02rem;
+}
+
+.chat-drop-target span {
+  color: var(--text-subtle);
+  font-size: 0.86rem;
+}
+
+.scroll-down-button {
+  position: absolute;
+  inset-inline-end: 18px;
+  inset-block-end: 76px;
+  z-index: 12;
+  inline-size: 42px;
+  block-size: 42px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--surface-soft) 92%, transparent);
+  color: var(--text-main);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+}
+
+.scroll-down-button:hover {
+  border-color: var(--accent-soft);
+  transform: translateY(-1px);
 }
 
 .composer {

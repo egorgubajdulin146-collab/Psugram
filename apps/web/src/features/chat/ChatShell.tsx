@@ -1,6 +1,8 @@
-import { CSSProperties, ChangeEvent, FormEvent, KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, SyntheticEvent, useEffect, useMemo, useRef, useState, WheelEvent } from "react";
+import { CSSProperties, ChangeEvent, DragEvent as ReactDragEvent, FormEvent, KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, SyntheticEvent, useEffect, useMemo, useRef, useState, WheelEvent } from "react";
 import {
+  IconArrowDown,
   IconArrowLeft,
+  IconChecks,
   IconMessageCircle2,
   IconMicrophone,
   IconMoodSmile,
@@ -931,6 +933,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const composerFieldRef = useRef<HTMLDivElement | null>(null);
   const circlePreviewRef = useRef<HTMLVideoElement | null>(null);
   const openedVideoNotePlayerRef = useRef<HTMLVideoElement | null>(null);
+  const fileDragDepthRef = useRef(0);
   const remoteCallAudioRef = useRef<HTMLAudioElement | null>(null);
   const realtimeSocketRef = useRef<WebSocket | null>(null);
 
@@ -965,6 +968,8 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [activeFolderId, setActiveFolderId] = useState<string>(initialActiveFolderId);
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
+  const [draggingFile, setDraggingFile] = useState(false);
+  const [showScrollDown, setShowScrollDown] = useState(false);
   const [chatSearchOpen, setChatSearchOpen] = useState(false);
   const [chatSearchQuery, setChatSearchQuery] = useState("");
   const [chatSearchIndex, setChatSearchIndex] = useState(0);
@@ -1660,11 +1665,13 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       return;
     }
 
-    list.scrollTo({
-      top: list.scrollHeight,
-      behavior: "smooth"
-    });
-  }, [selectedDialog?.id, selectedMessages.length]);
+    if (!showScrollDown) {
+      scrollMessagesToBottom("smooth");
+      return;
+    }
+
+    updateScrollDownVisibility();
+  }, [selectedDialog?.id, selectedMessages.length, showScrollDown]);
 
   useEffect(() => {
     if (!chatSearchOpen) {
@@ -1865,6 +1872,35 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
     list.scrollTop += event.deltaY;
     event.preventDefault();
+    updateScrollDownVisibility();
+  }
+
+  function updateScrollDownVisibility() {
+    const list = messageListRef.current;
+    if (!list) {
+      setShowScrollDown(false);
+      return;
+    }
+
+    const distanceFromBottom = list.scrollHeight - list.scrollTop - list.clientHeight;
+    setShowScrollDown(distanceFromBottom > 160);
+  }
+
+  function scrollMessagesToBottom(behavior: ScrollBehavior = "smooth") {
+    const list = messageListRef.current;
+    if (!list) {
+      return;
+    }
+
+    list.scrollTo({
+      top: list.scrollHeight,
+      behavior
+    });
+    setShowScrollDown(false);
+  }
+
+  function handleMessageListScroll() {
+    updateScrollDownVisibility();
   }
 
   function appendMessage(dialogId: string, message: ChatMessage, subtitle: string) {
@@ -2912,11 +2948,8 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     fileInputRef.current?.click();
   }
 
-  async function handleFileSelected(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-
-    if (!file || !selectedDialog) {
+  async function sendFileToSelectedDialog(file: File) {
+    if (!selectedDialog) {
       return;
     }
 
@@ -2937,7 +2970,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     }
 
     const message: ChatMessage = {
-      id: `m-${Date.now()}`,
+      id: `m-${Date.now()}-${Math.random().toString(16).slice(2)}`,
       author: user.displayName,
       mine: true,
       kind: "file",
@@ -2952,6 +2985,70 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
     appendMessage(selectedDialog.id, message, `Файл: ${file.name}`);
     setUiHint(`Файл добавлен: ${file.name}`);
+  }
+
+  async function handleFileSelected(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+
+    for (const file of files) {
+      await sendFileToSelectedDialog(file);
+    }
+  }
+
+  function eventHasFiles(event: ReactDragEvent<HTMLElement>) {
+    return Array.from(event.dataTransfer.types).includes("Files");
+  }
+
+  function handleChatDragEnter(event: ReactDragEvent<HTMLDivElement>) {
+    if (!eventHasFiles(event)) {
+      return;
+    }
+
+    event.preventDefault();
+    fileDragDepthRef.current += 1;
+    setDraggingFile(true);
+  }
+
+  function handleChatDragOver(event: ReactDragEvent<HTMLDivElement>) {
+    if (!eventHasFiles(event)) {
+      return;
+    }
+
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    setDraggingFile(true);
+  }
+
+  function handleChatDragLeave(event: ReactDragEvent<HTMLDivElement>) {
+    if (!eventHasFiles(event)) {
+      return;
+    }
+
+    event.preventDefault();
+    fileDragDepthRef.current = Math.max(0, fileDragDepthRef.current - 1);
+    if (fileDragDepthRef.current === 0) {
+      setDraggingFile(false);
+    }
+  }
+
+  async function handleChatDrop(event: ReactDragEvent<HTMLDivElement>) {
+    if (!eventHasFiles(event)) {
+      return;
+    }
+
+    event.preventDefault();
+    fileDragDepthRef.current = 0;
+    setDraggingFile(false);
+
+    const files = Array.from(event.dataTransfer.files).slice(0, 6);
+    if (files.length === 0) {
+      return;
+    }
+
+    for (const file of files) {
+      await sendFileToSelectedDialog(file);
+    }
   }
 
   async function handleVoiceToggle() {
@@ -4133,8 +4230,30 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             </button>
           ) : null}
 
-          <div className="chat-stream" onWheel={handleChatWheel}>
-            <div ref={messageListRef} className={`message-list ${pinnedViewOpen ? "pinned-mode" : ""}`}>
+          <div
+            className={`chat-stream ${draggingFile ? "dragging-file" : ""}`}
+            onWheel={handleChatWheel}
+            onDragEnter={handleChatDragEnter}
+            onDragOver={handleChatDragOver}
+            onDragLeave={handleChatDragLeave}
+            onDrop={(event) => {
+              void handleChatDrop(event);
+            }}
+          >
+            {draggingFile ? (
+              <div className="chat-drop-overlay" aria-live="polite">
+                <div className="chat-drop-target">
+                  <IconPaperclip size={28} stroke={1.8} />
+                  <strong>Отпусти файл</strong>
+                  <span>Он сразу прикрепится в этот чат</span>
+                </div>
+              </div>
+            ) : null}
+            <div
+              ref={messageListRef}
+              className={`message-list ${pinnedViewOpen ? "pinned-mode" : ""}`}
+              onScroll={handleMessageListScroll}
+            >
               {pinnedViewOpen ? (
                 <div className="pinned-message-view">
                   <div className="pinned-view-head">
@@ -4179,12 +4298,27 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                     {renderMessageReactions(message)}
                     <footer>
                       <time>{message.time}</time>
-                      {message.mine ? <span className="message-status">✓✓</span> : null}
+                      {message.mine ? (
+                        <span className="message-status" title="Доставлено">
+                          <IconChecks size={15} stroke={2.2} />
+                        </span>
+                      ) : null}
                     </footer>
                   </article>
                 ))
               )}
             </div>
+
+            {showScrollDown && !pinnedViewOpen ? (
+              <button
+                type="button"
+                className="scroll-down-button"
+                onClick={() => scrollMessagesToBottom()}
+                aria-label="Вниз"
+              >
+                <IconArrowDown size={18} stroke={2.2} />
+              </button>
+            ) : null}
 
             <form className="composer" onSubmit={handleSend}>
               {replyDraft || editingMessageId ? (
@@ -4327,6 +4461,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               <input
                 ref={fileInputRef}
                 type="file"
+                multiple
                 className="hidden-file-input"
                 onChange={handleFileSelected}
               />
