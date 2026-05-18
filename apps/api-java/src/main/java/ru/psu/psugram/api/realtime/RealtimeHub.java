@@ -1,6 +1,7 @@
 package ru.psu.psugram.api.realtime;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.time.Instant;
@@ -98,6 +99,45 @@ public class RealtimeHub {
       userIds.stream().filter((userId) -> !userId.equals(actorUserId)).toList(),
       payload
     );
+  }
+
+  @Transactional(readOnly = true)
+  public void relayCallSignal(String actorUserId, JsonNode payload) {
+    String chatId = payload.path("dmId").asText("");
+    String toUserId = payload.path("toUserId").asText("");
+    String callId = payload.path("callId").asText("");
+    String signalType = payload.path("signalType").asText("");
+
+    if (chatId.isBlank() || toUserId.isBlank() || callId.isBlank() || signalType.isBlank()) {
+      return;
+    }
+
+    ChatDialog chat = chats.findById(chatId).orElse(null);
+    if (chat == null) {
+      return;
+    }
+
+    List<String> userIds = members.findUserIdsByChatId(chatId);
+    if (!userIds.contains(actorUserId) || !userIds.contains(toUserId) || actorUserId.equals(toUserId)) {
+      return;
+    }
+
+    Map<String, Object> event = new LinkedHashMap<>();
+    event.put("type", "dm.call.signal");
+    event.put("dmId", chatId);
+    event.put("callId", callId);
+    event.put("signalType", signalType);
+    event.put("fromUserId", actorUserId);
+    event.put("toUserId", toUserId);
+    if (payload.hasNonNull("sdp")) {
+      event.put("sdp", payload.path("sdp").asText());
+    }
+    if (payload.hasNonNull("candidate")) {
+      event.put("candidate", objectMapper.convertValue(payload.path("candidate"), Map.class));
+    }
+    event.put("at", Instant.now().toString());
+
+    broadcast(List.of(toUserId), event);
   }
 
   private void broadcast(List<String> userIds, Map<String, Object> payload) {

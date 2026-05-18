@@ -1,6 +1,6 @@
 import { CSSProperties, ChangeEvent, FormEvent, KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, SyntheticEvent, useEffect, useMemo, useRef, useState, WheelEvent } from "react";
 import { EmojiPicker } from "../emoji/EmojiPicker";
-import { SearchUser, SystemEmoji, User } from "../../types";
+import { DmCallIceCandidate, RealtimeEvent, SearchUser, SystemEmoji, User } from "../../types";
 import microphoneIcon from "../../assets/icons/microphone.png";
 import paperclipIcon from "../../assets/icons/paperclip.png";
 import searchIcon from "../../assets/icons/search.png";
@@ -97,10 +97,14 @@ type MessageContextMenuState = {
 };
 
 type ActiveCallState = {
+  dmId: string;
+  callId: string;
+  peerUserId: string;
   peerTitle: string;
   startedAt: number;
   muted: boolean;
-  status: "connecting" | "active";
+  direction: "incoming" | "outgoing";
+  status: "incoming" | "ringing" | "connecting" | "active";
 };
 
 type ChatMessage = {
@@ -136,6 +140,7 @@ type DialogItem = {
   id: string;
   folderId: string;
   type: DialogType;
+  peerUserId?: string | null;
   title: string;
   subtitle: string;
   initials: string;
@@ -157,6 +162,10 @@ const RECENT_STICKERS_KEY = "psugram_recent_stickers_v1";
 const CUSTOM_STICKERS_KEY_PREFIX = "psugram_custom_stickers_v1";
 const SELF_DIALOG_ID = "dm-self";
 const CUSTOM_STICKER_MAX_BYTES = 1024 * 1024;
+const CALL_ICE_SERVERS: RTCIceServer[] = [
+  { urls: "stun:stun.l.google.com:19302" },
+  { urls: "stun:stun1.l.google.com:19302" }
+];
 const FOLDERS_BASE: FolderItem[] = [
   { id: "personal", name: "Личные", required: true },
   { id: "study", name: "Учёба", required: true }
@@ -424,6 +433,7 @@ function backendChatToDialog(chat: BackendChat, messages: ChatMessage[] = []): D
     id: chat.id,
     folderId: "personal",
     type: chat.type === "GROUP" ? "group" : "private",
+    peerUserId: chat.peerUserId,
     title,
     subtitle: lastMessage ? getDialogSubtitleFromMessage(lastMessage) : "Сообщений пока нет",
     initials: initials(title),
@@ -831,7 +841,7 @@ function loadPersistedState(storageKey: string, displayName: string): PersistedC
     const fallbackDialogs = buildInitialDialogs(displayName);
     const parsedDialogs = Array.isArray(parsed.dialogs) ? parsed.dialogs : fallbackDialogs;
 
-    const dialogs = parsedDialogs
+    const dialogs: DialogItem[] = parsedDialogs
       .filter((dialog): dialog is DialogItem => {
         return Boolean(
           dialog &&
@@ -843,6 +853,7 @@ function loadPersistedState(storageKey: string, displayName: string): PersistedC
       .map((dialog) => ({
         ...dialog,
         folderId: folderIds.has(dialog.folderId) ? dialog.folderId : "personal",
+        peerUserId: typeof dialog.peerUserId === "string" ? dialog.peerUserId : null,
         messages: dialog.messages.map((message) => normalizeMessage(message))
       }));
 
@@ -884,6 +895,8 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const chatSearchInputRef = useRef<HTMLInputElement | null>(null);
   const composerFieldRef = useRef<HTMLDivElement | null>(null);
   const circlePreviewRef = useRef<HTMLVideoElement | null>(null);
+  const remoteCallAudioRef = useRef<HTMLAudioElement | null>(null);
+  const realtimeSocketRef = useRef<WebSocket | null>(null);
 
   const voiceRecorderRef = useRef<MediaRecorder | null>(null);
   const voiceChunksRef = useRef<Blob[]>([]);
@@ -893,6 +906,10 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const videoCancelOnStopRef = useRef(false);
   const videoStreamRef = useRef<MediaStream | null>(null);
   const callStreamRef = useRef<MediaStream | null>(null);
+  const callPeerRef = useRef<RTCPeerConnection | null>(null);
+  const pendingIncomingOfferRef = useRef<RealtimeEvent & { type: "dm.call.signal"; signalType: "offer" } | null>(null);
+  const pendingCallIceRef = useRef<RTCIceCandidateInit[]>([]);
+  const activeCallRef = useRef<ActiveCallState | null>(null);
 
   const initialStateRef = useRef<PersistedChatState | null>(null);
   if (initialStateRef.current === null) {
@@ -906,6 +923,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const initialActiveFolderId = initialStateRef.current?.activeFolderId ?? "personal";
 
   const [dialogs, setDialogs] = useState<DialogItem[]>(initialDialogs);
+  const dialogsRef = useRef<DialogItem[]>(initialDialogs);
   const [folders, setFolders] = useState<FolderItem[]>(initialFolders);
   const [selectedDialogId, setSelectedDialogId] = useState<string>(initialSelectedDialogId);
   const [activeFolderId, setActiveFolderId] = useState<string>(initialActiveFolderId);
@@ -979,6 +997,10 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     () => dialogs.find((item) => item.id === selectedDialogId) ?? dialogs.find((item) => item.id === SELF_DIALOG_ID) ?? null,
     [dialogs, selectedDialogId]
   );
+
+  useEffect(() => {
+    dialogsRef.current = dialogs;
+  }, [dialogs]);
   const selectedDialogHandle = useMemo(() => {
     if (!selectedDialog || selectedDialog.id === SELF_DIALOG_ID) {
       return profileHandle;
@@ -1257,6 +1279,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       }
 
       socket = createRealtimeSocket(token);
+      realtimeSocketRef.current = socket;
       socket.onmessage = (message) => {
         const event = typeof message.data === "string" ? parseRealtimeEvent(message.data) : null;
         if (!event) {
@@ -1265,9 +1288,17 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
         if (event.type === "dm.updated") {
           void refreshChatsFromBackend();
+          return;
+        }
+
+        if (event.type === "dm.call.signal") {
+          void handleCallSignal(event);
         }
       };
       socket.onclose = () => {
+        if (realtimeSocketRef.current === socket) {
+          realtimeSocketRef.current = null;
+        }
         if (!closed) {
           retryId = window.setTimeout(connect, 2000);
         }
@@ -1283,6 +1314,9 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       closed = true;
       if (retryId !== null) {
         window.clearTimeout(retryId);
+      }
+      if (realtimeSocketRef.current === socket) {
+        realtimeSocketRef.current = null;
       }
       socket?.close();
     };
@@ -1503,6 +1537,10 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   }, [recordingVideoNote, recordingVoice]);
 
   useEffect(() => {
+    activeCallRef.current = activeCall;
+  }, [activeCall]);
+
+  useEffect(() => {
     if (!activeCall) {
       return;
     }
@@ -1663,6 +1701,10 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
       videoStreamRef.current?.getTracks().forEach((track) => track.stop());
       callStreamRef.current?.getTracks().forEach((track) => track.stop());
+      callPeerRef.current?.close();
+      if (remoteCallAudioRef.current) {
+        remoteCallAudioRef.current.srcObject = null;
+      }
     };
   }, []);
 
@@ -2292,8 +2334,242 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     });
   }
 
+  function createCallId(): string {
+    return `call-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  function sendCallSignal(
+    dmId: string,
+    toUserId: string,
+    callId: string,
+    signalType: "offer" | "answer" | "ice-candidate" | "hangup" | "decline" | "ringing",
+    payload: { sdp?: string; candidate?: DmCallIceCandidate } = {}
+  ): boolean {
+    const socket = realtimeSocketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      setUiHint("Связь для звонка ещё подключается, попробуйте через пару секунд");
+      return false;
+    }
+
+    socket.send(JSON.stringify({
+      type: "dm.call.signal",
+      dmId,
+      callId,
+      signalType,
+      toUserId,
+      ...payload
+    }));
+    return true;
+  }
+
+  function attachRemoteCallStream(stream: MediaStream) {
+    const audio = remoteCallAudioRef.current;
+    if (!audio) {
+      return;
+    }
+
+    audio.srcObject = stream;
+    void audio.play().catch(() => {
+      setUiHint("Нажмите в окно звонка, чтобы включить звук");
+    });
+  }
+
+  function cleanupCall(sendSignal = false, signalType: "hangup" | "decline" = "hangup") {
+    const current = activeCallRef.current;
+    if (sendSignal && current) {
+      sendCallSignal(current.dmId, current.peerUserId, current.callId, signalType);
+    }
+
+    callPeerRef.current?.close();
+    callPeerRef.current = null;
+    pendingIncomingOfferRef.current = null;
+    pendingCallIceRef.current = [];
+    callStreamRef.current?.getTracks().forEach((track) => track.stop());
+    callStreamRef.current = null;
+
+    const audio = remoteCallAudioRef.current;
+    if (audio) {
+      audio.pause();
+      audio.srcObject = null;
+    }
+
+    setActiveCall(null);
+  }
+
+  function createCallPeerConnection(dmId: string, callId: string, peerUserId: string): RTCPeerConnection {
+    callPeerRef.current?.close();
+    pendingCallIceRef.current = [];
+
+    const peer = new RTCPeerConnection({ iceServers: CALL_ICE_SERVERS });
+    callPeerRef.current = peer;
+
+    peer.onicecandidate = (event) => {
+      if (!event.candidate) {
+        return;
+      }
+
+      const candidate = event.candidate.toJSON();
+      if (!candidate.candidate) {
+        return;
+      }
+
+      sendCallSignal(dmId, peerUserId, callId, "ice-candidate", {
+        candidate: {
+          candidate: candidate.candidate,
+          sdpMid: candidate.sdpMid,
+          sdpMLineIndex: candidate.sdpMLineIndex,
+          usernameFragment: candidate.usernameFragment
+        }
+      });
+    };
+
+    peer.ontrack = (event) => {
+      const [stream] = event.streams;
+      if (stream) {
+        attachRemoteCallStream(stream);
+      }
+    };
+
+    peer.onconnectionstatechange = () => {
+      if (peer.connectionState === "connected") {
+        setActiveCall((current) =>
+          current?.callId === callId
+            ? {
+                ...current,
+                status: "active"
+              }
+            : current
+        );
+      }
+
+      if (peer.connectionState === "failed" || peer.connectionState === "closed") {
+        cleanupCall(false);
+      }
+    };
+
+    return peer;
+  }
+
+  async function addQueuedCallIce(peer: RTCPeerConnection) {
+    const candidates = [...pendingCallIceRef.current];
+    pendingCallIceRef.current = [];
+    for (const candidate of candidates) {
+      await peer.addIceCandidate(candidate).catch(() => undefined);
+    }
+  }
+
+  async function handleCallSignal(event: RealtimeEvent & { type: "dm.call.signal" }) {
+    if (event.toUserId !== user.id) {
+      return;
+    }
+
+    const current = activeCallRef.current;
+    if (event.signalType === "offer") {
+      if (current) {
+        sendCallSignal(event.dmId, event.fromUserId, event.callId, "decline");
+        return;
+      }
+
+      const dialog = dialogsRef.current.find((item) => item.id === event.dmId);
+      pendingIncomingOfferRef.current = event as RealtimeEvent & { type: "dm.call.signal"; signalType: "offer" };
+      setActiveCall({
+        dmId: event.dmId,
+        callId: event.callId,
+        peerUserId: event.fromUserId,
+        peerTitle: dialog?.title ?? "Входящий звонок",
+        startedAt: Date.now(),
+        muted: false,
+        direction: "incoming",
+        status: "incoming"
+      });
+      setSelectedDialogId(event.dmId);
+      sendCallSignal(event.dmId, event.fromUserId, event.callId, "ringing");
+      return;
+    }
+
+    if (!current || current.callId !== event.callId) {
+      if (event.signalType === "ice-candidate" && event.candidate) {
+        pendingCallIceRef.current.push(event.candidate);
+      }
+      return;
+    }
+
+    if (event.signalType === "ringing") {
+      setUiHint("Собеседник видит звонок");
+      return;
+    }
+
+    if (event.signalType === "decline") {
+      setUiHint("Звонок отклонён");
+      cleanupCall(false);
+      return;
+    }
+
+    if (event.signalType === "hangup") {
+      setUiHint("Звонок завершён");
+      cleanupCall(false);
+      return;
+    }
+
+    const peer = callPeerRef.current;
+    if (event.signalType === "answer" && event.sdp && peer) {
+      await peer.setRemoteDescription({ type: "answer", sdp: event.sdp });
+      await addQueuedCallIce(peer);
+      setActiveCall((next) => next?.callId === event.callId ? { ...next, status: "active" } : next);
+      return;
+    }
+
+    if (event.signalType === "ice-candidate" && event.candidate) {
+      if (peer?.remoteDescription) {
+        await peer.addIceCandidate(event.candidate).catch(() => undefined);
+      } else {
+        pendingCallIceRef.current.push(event.candidate);
+      }
+    }
+  }
+
+  async function handleAcceptIncomingCall() {
+    const offer = pendingIncomingOfferRef.current;
+    const current = activeCallRef.current;
+    if (!offer || !current || current.status !== "incoming") {
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
+      setUiHint("Звонки не поддерживаются в этом браузере");
+      cleanupCall(true, "decline");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      callStreamRef.current = stream;
+      const peer = createCallPeerConnection(offer.dmId, offer.callId, offer.fromUserId);
+      stream.getTracks().forEach((track) => peer.addTrack(track, stream));
+      await peer.setRemoteDescription({ type: "offer", sdp: offer.sdp ?? "" });
+      await addQueuedCallIce(peer);
+      const answer = await peer.createAnswer();
+      await peer.setLocalDescription(answer);
+      sendCallSignal(offer.dmId, offer.fromUserId, offer.callId, "answer", { sdp: answer.sdp ?? "" });
+      pendingIncomingOfferRef.current = null;
+      setActiveCall({
+        ...current,
+        startedAt: Date.now(),
+        status: "connecting"
+      });
+    } catch {
+      setUiHint("Не удалось принять звонок");
+      cleanupCall(true, "decline");
+    }
+  }
+
   async function handleStartCall() {
     if (!selectedDialog) {
+      return;
+    }
+
+    if (!isBackendDialogId(selectedDialog.id) || selectedDialog.type !== "private" || !selectedDialog.peerUserId) {
+      setUiHint("Звонки доступны только в личных чатах из базы");
       return;
     }
 
@@ -2307,31 +2583,36 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       return;
     }
 
-    if (!navigator.mediaDevices?.getUserMedia) {
+    if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
       setUiHint("Звонки не поддерживаются в этом браузере");
       return;
     }
 
     try {
+      const dmId = selectedDialog.id;
+      const peerUserId = selectedDialog.peerUserId;
+      const callId = createCallId();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       callStreamRef.current = stream;
+      const peer = createCallPeerConnection(dmId, callId, peerUserId);
+      stream.getTracks().forEach((track) => peer.addTrack(track, stream));
+
       setActiveCall({
+        dmId,
+        callId,
+        peerUserId,
         peerTitle: selectedDialog.title,
         startedAt: Date.now(),
         muted: false,
-        status: "connecting"
+        direction: "outgoing",
+        status: "ringing"
       });
-      window.setTimeout(() => {
-        setActiveCall((current) =>
-          current
-            ? {
-                ...current,
-                status: "active"
-              }
-            : null
-        );
-      }, 900);
+
+      const offer = await peer.createOffer();
+      await peer.setLocalDescription(offer);
+      sendCallSignal(dmId, peerUserId, callId, "offer", { sdp: offer.sdp ?? "" });
     } catch {
+      cleanupCall(false);
       setUiHint("Не удалось получить доступ к микрофону");
     }
   }
@@ -2353,9 +2634,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   }
 
   function handleEndCall() {
-    callStreamRef.current?.getTracks().forEach((track) => track.stop());
-    callStreamRef.current = null;
-    setActiveCall(null);
+    cleanupCall(true, activeCallRef.current?.status === "incoming" ? "decline" : "hangup");
   }
 
   function handleMessageContextMenu(event: ReactMouseEvent<HTMLElement>, message: ChatMessage) {
@@ -3599,19 +3878,45 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         <main className={`chat-column ${recordingVideoNote ? "recording-mode" : ""}`}>
           {activeCall ? (
             <div className="call-overlay" role="status" aria-live="polite">
-              <div className="call-card">
-                <p className="call-status">{activeCall.status === "connecting" ? "Подключение..." : "Звонок активен"}</p>
+              <div
+                className="call-card"
+                onClick={() => {
+                  void remoteCallAudioRef.current?.play().catch(() => undefined);
+                }}
+              >
+                <p className="call-status">
+                  {activeCall.status === "incoming"
+                    ? "Входящий звонок"
+                    : activeCall.status === "ringing"
+                      ? "Вызов..."
+                      : activeCall.status === "connecting"
+                        ? "Подключение..."
+                        : "Звонок активен"}
+                </p>
                 <h4>{activeCall.peerTitle}</h4>
                 <strong>{formatDuration(liveCallDuration)}</strong>
                 <div className="call-actions">
-                  <button type="button" className="theme-toggle" onClick={handleToggleCallMute}>
-                    {activeCall.muted ? "Включить микрофон" : "Выключить микрофон"}
-                  </button>
+                  {activeCall.status === "incoming" ? (
+                    <button
+                      type="button"
+                      className="theme-toggle"
+                      onClick={() => {
+                        void handleAcceptIncomingCall();
+                      }}
+                    >
+                      Принять
+                    </button>
+                  ) : (
+                    <button type="button" className="theme-toggle" onClick={handleToggleCallMute}>
+                      {activeCall.muted ? "Включить микрофон" : "Выключить микрофон"}
+                    </button>
+                  )}
                   <button type="button" className="danger-toggle" onClick={handleEndCall}>
-                    Завершить звонок
+                    {activeCall.status === "incoming" ? "Отклонить" : "Завершить звонок"}
                   </button>
                 </div>
               </div>
+              <audio ref={remoteCallAudioRef} autoPlay playsInline />
             </div>
           ) : null}
 

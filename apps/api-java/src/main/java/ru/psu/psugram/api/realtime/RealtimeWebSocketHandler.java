@@ -64,7 +64,13 @@ public class RealtimeWebSocketHandler extends TextWebSocketHandler {
       return;
     }
 
-    if (!"typing".equals(payload.path("type").asText())) {
+    String eventType = payload.path("type").asText();
+    if ("dm.call.signal".equals(eventType)) {
+      hub.relayCallSignal(userId, payload);
+      return;
+    }
+
+    if (!"typing".equals(eventType)) {
       return;
     }
 
