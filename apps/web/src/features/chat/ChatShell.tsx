@@ -3,6 +3,8 @@ import {
   IconArrowDown,
   IconArrowLeft,
   IconChecks,
+  IconCopy,
+  IconCornerUpLeft,
   IconMessageCircle2,
   IconMicrophone,
   IconMoodSmile,
@@ -16,7 +18,9 @@ import {
   IconSearch,
   IconSend,
   IconSettings,
+  IconShare3,
   IconSquareRoundedFilled,
+  IconTrash,
   IconUserCircle,
   IconUsers,
   IconVideo,
@@ -1067,6 +1071,10 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const contextMenuMessage = useMemo(
     () => selectedMessages.find((message) => message.id === messageContextMenu?.messageId) ?? null,
     [messageContextMenu?.messageId, selectedMessages]
+  );
+  const selectedMessage = useMemo(
+    () => selectedMessages.find((message) => message.id === selectedMessageId) ?? null,
+    [selectedMessageId, selectedMessages]
   );
   const pinnedMessages = useMemo(() => selectedMessages.filter((message) => message.pinned), [selectedMessages]);
   const activePinnedMessage = pinnedMessages[pinnedMessages.length - 1] ?? null;
@@ -4294,7 +4302,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                       }}
                       className={`message-bubble ${message.mine ? "mine" : ""} ${selectedMessageId === message.id ? "selected" : ""} ${activeSearchMessageId === message.id ? "search-match-active" : ""} ${message.pinned ? "pinned" : ""} ${message.kind === "video_note" ? "video-note-message" : ""} ${message.kind === "sticker" ? "sticker-bubble" : ""} ${message.kind === "file" && message.mimeType?.startsWith("image/") ? "image-message" : ""}`}
                       onContextMenu={(event) => handleMessageContextMenu(event, message)}
-                      onClick={() => setSelectedMessageId(message.id)}
+                      onClick={() => setSelectedMessageId((current) => (current === message.id ? null : message.id))}
                     >
                       {message.pinned ? <span className="message-pin-mark" title="Закреплено">📌</span> : null}
                       {renderMessageBody(message)}
@@ -4322,6 +4330,63 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               >
                 <IconArrowDown size={18} stroke={2.2} />
               </button>
+            ) : null}
+
+            {selectedMessage && !pinnedViewOpen ? (
+              <div className="selected-message-bar">
+                <div className="selected-message-copy">
+                  <strong>{selectedMessage.author}</strong>
+                  <span>{getDialogSubtitleFromMessage(selectedMessage)}</span>
+                </div>
+                <div className="selected-message-actions">
+                  <button type="button" onClick={() => handleStartReply(selectedMessage)} aria-label="Ответить">
+                    <IconCornerUpLeft size={18} stroke={2} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyMessageText(selectedMessage)}
+                    disabled={!selectedMessage.text.trim()}
+                    aria-label="Копировать"
+                  >
+                    <IconCopy size={18} stroke={2} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleTogglePin(selectedMessage);
+                    }}
+                    aria-label={selectedMessage.pinned ? "Открепить" : "Закрепить"}
+                  >
+                    <IconPinned size={18} stroke={2} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleStartEdit(selectedMessage)}
+                    disabled={!selectedMessage.mine || selectedMessage.kind !== "text"}
+                    aria-label="Изменить"
+                  >
+                    <IconPencil size={18} stroke={2} />
+                  </button>
+                  <button type="button" onClick={() => handleOpenForward(selectedMessage)} aria-label="Переслать">
+                    <IconShare3 size={18} stroke={2} />
+                  </button>
+                  {selectedMessage.mine ? (
+                    <button
+                      type="button"
+                      className="danger"
+                      onClick={() => {
+                        void handleDeleteMessage(selectedMessage.id);
+                      }}
+                      aria-label="Удалить"
+                    >
+                      <IconTrash size={18} stroke={2} />
+                    </button>
+                  ) : null}
+                  <button type="button" onClick={() => setSelectedMessageId(null)} aria-label="Снять выбор">
+                    <IconX size={18} stroke={2} />
+                  </button>
+                </div>
+              </div>
             ) : null}
 
             <form className="composer" onSubmit={handleSend}>
