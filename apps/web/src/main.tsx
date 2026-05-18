@@ -12,7 +12,7 @@ const theme = createTheme({
     fontFamily: '"SF Pro Display", "Manrope", "Segoe UI", sans-serif',
     fontWeight: "750"
   },
-  primaryColor: "cyan",
+  primaryColor: "psuBlue",
   defaultRadius: "md",
   colors: {
     psuBlue: [

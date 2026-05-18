@@ -79,7 +79,7 @@
 .ambient-right {
   right: -160px;
   bottom: -180px;
-  background: radial-gradient(circle, rgba(255, 111, 151, 0.42) 0%, rgba(255, 111, 151, 0) 72%);
+  background: radial-gradient(circle, rgba(54, 99, 220, 0.36) 0%, rgba(54, 99, 220, 0) 72%);
 }
 
 .auth-card {
@@ -447,7 +447,7 @@
 
 .dialog-item.active {
   border-color: var(--accent-soft);
-  background: linear-gradient(135deg, var(--active-row-bg), rgba(53, 208, 186, 0.08));
+  background: linear-gradient(135deg, var(--active-row-bg), rgba(56, 168, 255, 0.09));
 }
 
 .dialog-avatar {
@@ -516,7 +516,7 @@
   font-size: 0.74rem;
   font-weight: 700;
   color: #fff;
-  background: #ff5f9b;
+  background: #2f8fe7;
 }
 
 .current-user-box {
@@ -606,9 +606,9 @@
   padding: 4px;
   overflow: visible;
   background:
-    conic-gradient(#54c7ec var(--video-note-progress, 0%), rgba(255, 255, 255, 0.2) 0),
+    conic-gradient(#38a8ff var(--video-note-progress, 0%), rgba(255, 255, 255, 0.2) 0),
     rgba(255, 255, 255, 0.08);
-  box-shadow: 0 0 0 5px rgba(84, 199, 236, 0.14), 0 18px 44px rgba(0, 0, 0, 0.34);
+  box-shadow: 0 0 0 5px rgba(56, 168, 255, 0.14), 0 18px 44px rgba(0, 0, 0, 0.34);
 }
 
 .circle-preview-video {
@@ -939,7 +939,7 @@
   border-radius: 0;
   background:
     radial-gradient(circle at 16px 16px, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 100%),
-    linear-gradient(145deg, rgba(53, 208, 186, 0.035), rgba(255, 109, 157, 0.018) 52%, transparent);
+    linear-gradient(145deg, rgba(56, 168, 255, 0.05), rgba(54, 99, 220, 0.025) 52%, transparent);
   background-size: 28px 28px, auto;
   padding: 18px 18px 14px;
   display: flex;
@@ -1555,7 +1555,7 @@
   overflow: visible;
   display: block;
   background:
-    conic-gradient(#54c7ec var(--video-note-progress, 0%), rgba(255, 255, 255, 0.2) 0),
+    conic-gradient(#38a8ff var(--video-note-progress, 0%), rgba(255, 255, 255, 0.2) 0),
     rgba(255, 255, 255, 0.06);
   padding: 4px;
   box-shadow: 0 2px 14px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(255, 255, 255, 0.1);
@@ -2118,7 +2118,7 @@
   padding: 4px;
   position: relative;
   background:
-    conic-gradient(#54c7ec var(--video-note-progress, 0%), rgba(255, 255, 255, 0.24) 0),
+    conic-gradient(#38a8ff var(--video-note-progress, 0%), rgba(255, 255, 255, 0.24) 0),
     rgba(255, 255, 255, 0.08);
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.42);
 }
@@ -3580,7 +3580,7 @@
 
   .mobile-tabbar button.active {
     color: var(--accent-strong);
-    background: rgba(53, 208, 186, 0.14);
+    background: rgba(56, 168, 255, 0.14);
   }
 }
 
