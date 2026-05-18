@@ -230,10 +230,10 @@
 .messenger-layout {
   height: 100vh;
   height: 100dvh;
-  padding: 10px;
+  padding: 14px;
   display: grid;
   grid-template-columns: minmax(320px, 390px) minmax(0, 1fr);
-  gap: 0;
+  gap: 12px;
   overflow: hidden;
 }
 
@@ -246,8 +246,7 @@
 }
 
 .dialog-column {
-  border-right: 0;
-  border-radius: 18px 0 0 18px;
+  border-radius: 8px;
   padding: 12px;
   display: grid;
   grid-template-rows: auto auto auto minmax(0, 1fr) auto;
@@ -310,16 +309,33 @@
   border: 1px solid var(--line);
   background: var(--tool-button-bg);
   color: var(--text-main);
-  border-radius: 10px;
+  border-radius: 8px;
   min-inline-size: 38px;
   block-size: 38px;
   cursor: pointer;
   padding: 0 10px;
+  display: inline-grid;
+  place-items: center;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+}
+
+.icon-button:hover:not(:disabled),
+.compose-tools button:hover:not(:disabled),
+.send-button:hover:not(:disabled) {
+  border-color: var(--accent-soft);
+  background: color-mix(in srgb, var(--tool-button-bg) 72%, var(--accent) 16%);
+  transform: translateY(-1px);
 }
 
 .icon-button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.dialogs-head-actions .create-chat-trigger {
+  display: inline-flex;
+  min-inline-size: 128px;
+  gap: 8px;
 }
 
 .search-box {
@@ -329,7 +345,7 @@
 .search-box input {
   inline-size: 100%;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--surface-soft);
   color: var(--text-main);
   padding: 10px 12px;
@@ -350,7 +366,7 @@
 
 .folder-row button {
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--surface-soft);
   color: var(--text-subtle);
   padding: 7px 14px;
@@ -377,8 +393,8 @@
   overflow-y: auto;
   display: grid;
   align-content: start;
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
   background: var(--list-bg);
   scrollbar-gutter: stable;
 }
@@ -404,8 +420,8 @@
 }
 
 .dialog-item {
-  border: 0;
-  border-bottom: 1px solid var(--line-soft);
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: transparent;
   color: inherit;
   text-align: left;
@@ -413,17 +429,25 @@
   grid-template-columns: 58px minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
-  padding: 10px 12px;
-  min-block-size: 82px;
+  padding: 10px;
+  min-block-size: 78px;
   cursor: pointer;
+  margin: 4px;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
 }
 
 .dialog-item:last-child {
-  border-bottom: 0;
+  border-bottom: 1px solid transparent;
+}
+
+.dialog-item:hover {
+  border-color: var(--line-soft);
+  background: rgba(255, 255, 255, 0.045);
 }
 
 .dialog-item.active {
-  background: var(--active-row-bg);
+  border-color: var(--accent-soft);
+  background: linear-gradient(135deg, var(--active-row-bg), rgba(53, 208, 186, 0.08));
 }
 
 .dialog-avatar {
@@ -497,7 +521,7 @@
 
 .current-user-box {
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--surface-soft);
   padding: 10px;
   display: flex;
@@ -532,7 +556,7 @@
 
 .chat-composite {
   border-left: 1px solid var(--line);
-  border-radius: 0 18px 18px 0;
+  border-radius: 8px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
@@ -543,7 +567,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   padding: 12px;
   position: relative;
   overflow: hidden;
@@ -632,13 +656,14 @@
 
 .chat-head {
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface-soft);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-soft) 86%, transparent);
   padding: 10px 12px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+  backdrop-filter: blur(14px);
 }
 
 .chat-head h3 {
@@ -708,18 +733,6 @@
 .pinned-list-toggle.active {
   border-color: var(--accent-soft);
   background: var(--active-tab-bg);
-}
-
-.hamburger-lines {
-  display: grid;
-  gap: 3px;
-}
-
-.hamburger-lines span {
-  inline-size: 13px;
-  block-size: 2px;
-  border-radius: 2px;
-  background: currentColor;
 }
 
 .theme-toggle {
@@ -898,8 +911,11 @@
   overflow-y: auto;
   border: 0;
   border-radius: 0;
-  background: var(--chat-bg);
-  padding: 14px 16px 12px;
+  background:
+    radial-gradient(circle at 16px 16px, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 100%),
+    linear-gradient(145deg, rgba(53, 208, 186, 0.035), rgba(255, 109, 157, 0.018) 52%, transparent);
+  background-size: 28px 28px, auto;
+  padding: 18px 18px 14px;
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -976,14 +992,14 @@
   width: fit-content;
   max-width: min(72%, 760px);
   min-width: 42px;
-  border-radius: 18px 18px 18px 6px;
+  border-radius: 12px 12px 12px 4px;
   border: 1px solid var(--bubble-incoming-border);
-  padding: 7px 10px 6px;
+  padding: 8px 11px 7px;
   background: var(--bubble-incoming-bg);
   color: var(--text-main);
   position: relative;
   overflow-wrap: anywhere;
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.12);
 }
 
 .message-bubble.mine {
@@ -991,7 +1007,7 @@
   border-color: var(--bubble-outgoing-border);
   background: var(--bubble-outgoing-bg);
   color: #f7fbff;
-  border-radius: 18px 18px 6px 18px;
+  border-radius: 12px 12px 4px 12px;
 }
 
 .message-bubble.selected {
@@ -1531,7 +1547,7 @@
 .chat-stream {
   min-height: 0;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--chat-bg);
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
@@ -1543,8 +1559,8 @@
   border: 0;
   border-top: 1px solid var(--line-soft);
   border-radius: 0;
-  background: var(--surface-soft);
-  padding: 7px;
+  background: color-mix(in srgb, var(--surface-soft) 88%, transparent);
+  padding: 8px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 8px;
@@ -1554,7 +1570,7 @@
 .composer-context-bar {
   grid-column: 1 / -1;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--tool-button-bg);
   padding: 8px 10px;
   display: flex;
@@ -1604,36 +1620,9 @@
   inline-size: 38px;
   cursor: pointer;
   padding: 0;
-}
-
-.tool-icon {
-  inline-size: 18px;
-  block-size: 18px;
-  object-fit: contain;
-  display: block;
-  margin: 0 auto;
-  filter: brightness(0) saturate(100%) invert(92%) sepia(14%) saturate(472%) hue-rotate(184deg) brightness(101%)
-    contrast(101%);
-}
-
-:root[data-theme="light"] .tool-icon {
-  filter: brightness(0) saturate(100%) invert(18%) sepia(18%) saturate(714%) hue-rotate(177deg) brightness(95%)
-    contrast(92%);
-}
-
-.header-tool-icon {
-  inline-size: 19px;
-  block-size: 19px;
-  object-fit: contain;
-  display: block;
-  margin: 0 auto;
-  filter: brightness(0) saturate(100%) invert(92%) sepia(14%) saturate(472%) hue-rotate(184deg) brightness(101%)
-    contrast(101%);
-}
-
-:root[data-theme="light"] .header-tool-icon {
-  filter: brightness(0) saturate(100%) invert(18%) sepia(18%) saturate(714%) hue-rotate(177deg) brightness(95%)
-    contrast(92%);
+  display: grid;
+  place-items: center;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
 }
 
 .compose-tools button.recording {
@@ -1656,7 +1645,7 @@
   min-block-size: 42px;
   max-block-size: 132px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: 8px;
   background: transparent;
   color: var(--text-main);
   padding: 10px 12px;
@@ -1793,7 +1782,7 @@
 
 .send-button {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--send-button-bg);
   color: var(--text-main);
   block-size: 38px;
@@ -3178,10 +3167,6 @@
     block-size: 34px;
   }
 
-  .pinned-list-toggle .hamburger-lines {
-    display: none;
-  }
-
   .chat-search-panel,
   .ui-hint,
   .pinned-strip {
@@ -3311,28 +3296,9 @@
     min-width: 0;
   }
 
-  .mobile-tabbar button > span {
-    font-size: 1.26rem;
-    line-height: 1;
-  }
-
   .mobile-tabbar button.active {
-    color: #9fb9ff;
-    background: rgba(91, 118, 166, 0.24);
-  }
-
-  .mobile-tab-avatar {
-    inline-size: 28px;
-    block-size: 28px;
-    aspect-ratio: 1;
-    flex: 0 0 28px;
-    border-radius: 50%;
-    overflow: hidden;
-    display: grid;
-    place-items: center;
-    font-size: 0.7rem;
-    background: var(--avatar-bg);
-    color: var(--avatar-text);
+    color: var(--accent-strong);
+    background: rgba(53, 208, 186, 0.14);
   }
 }
 

@@ -1,12 +1,22 @@
 import { CSSProperties, ChangeEvent, FormEvent, KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, SyntheticEvent, useEffect, useMemo, useRef, useState, WheelEvent } from "react";
+import {
+  IconArrowLeft,
+  IconMessageCircle2,
+  IconMicrophone,
+  IconMoodSmile,
+  IconPaperclip,
+  IconPencil,
+  IconPhone,
+  IconPinned,
+  IconPlus,
+  IconSearch,
+  IconSettings,
+  IconUserCircle,
+  IconUsers,
+  IconVideo
+} from "@tabler/icons-react";
 import { EmojiPicker } from "../emoji/EmojiPicker";
 import { DmCallIceCandidate, RealtimeEvent, SearchUser, SystemEmoji, User } from "../../types";
-import microphoneIcon from "../../assets/icons/microphone.png";
-import paperclipIcon from "../../assets/icons/paperclip.png";
-import searchIcon from "../../assets/icons/search.png";
-import phoneIcon from "../../assets/icons/phone.png";
-import circleCameraIcon from "../../assets/icons/circle-camera.png";
-import stickersIcon from "../../assets/icons/stickers.png";
 import verifyBadgeIcon from "../../assets/icons/verify-badge.png";
 import {
   BackendChat,
@@ -3634,7 +3644,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               }}
               aria-label="Поиск"
             >
-              <img src={searchIcon} alt="" className="header-tool-icon" />
+              <IconSearch size={20} stroke={1.8} />
             </button>
             <button
               className="icon-button create-chat-trigger"
@@ -3645,7 +3655,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               }}
               aria-label="Создать чат"
             >
-              <span aria-hidden="true">+</span>
+              <IconPlus size={20} stroke={2} aria-hidden="true" />
               <strong>Новый чат</strong>
             </button>
           </div>
@@ -3655,7 +3665,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           <div className="mobile-panel-head">
             <h2>Контакты</h2>
             <button className="icon-button" type="button" onClick={() => setMobileSearchOpen((prev) => !prev)}>
-              <img src={searchIcon} alt="" className="header-tool-icon" />
+              <IconSearch size={20} stroke={1.8} />
             </button>
           </div>
           <label className="search-box mobile-panel-search">
@@ -3745,7 +3755,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             }}
             aria-label="Создать чат"
           >
-            +
+            <IconPlus size={20} stroke={2} />
           </button>
         </div>
 
@@ -3849,10 +3859,10 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           </button>
           <div className="current-user-actions">
             <button type="button" className="icon-button" aria-label="Редактировать профиль" onClick={handleRename}>
-              ✎
+              <IconPencil size={19} stroke={1.8} />
             </button>
             <button type="button" className="icon-button" aria-label="Настройки профиля" onClick={handleProfileSettings}>
-              ⚙
+              <IconSettings size={19} stroke={1.8} />
             </button>
           </div>
         </div>
@@ -3863,7 +3873,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             className={mobileView === "chats" || mobileView === "chat" ? "active" : ""}
             onClick={() => setMobileView("chats")}
           >
-            <span>●</span>
+            <IconMessageCircle2 size={20} stroke={1.8} />
             Чаты
           </button>
           <button
@@ -3871,7 +3881,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             className={mobileView === "contacts" ? "active" : ""}
             onClick={() => setMobileView("contacts")}
           >
-            <span>◎</span>
+            <IconUsers size={20} stroke={1.8} />
             Контакты
           </button>
           <button
@@ -3879,7 +3889,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             className={mobileView === "settings" ? "active" : ""}
             onClick={() => setMobileView("settings")}
           >
-            <span>⚙</span>
+            <IconSettings size={20} stroke={1.8} />
             Настройки
           </button>
           <button
@@ -3887,7 +3897,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             className={mobileView === "profile" ? "active" : ""}
             onClick={() => setMobileView("profile")}
           >
-            <span className="mobile-tab-avatar">{renderDialogAvatar(initials(user.displayName), SELF_DIALOG_ID)}</span>
+            <IconUserCircle size={20} stroke={1.8} />
             Профиль
           </button>
         </nav>
@@ -3976,7 +3986,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
           <header className="chat-head">
             <button type="button" className="mobile-chat-back" onClick={() => setMobileView("chats")} aria-label="Назад к чатам">
-              ‹
+              <IconArrowLeft size={22} stroke={1.9} />
             </button>
             <button type="button" className="chat-title-button" onClick={handleOpenChatProfile}>
               <span className="chat-head-avatar">
@@ -4007,7 +4017,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                   void handleStartCall();
                 }}
               >
-                <img src={phoneIcon} alt="" className="header-tool-icon" />
+                <IconPhone size={20} stroke={1.8} />
               </button>
               <button
                 type="button"
@@ -4015,7 +4025,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 aria-label="Поиск"
                 onClick={handleOpenChatSearch}
               >
-                <img src={searchIcon} alt="" className="header-tool-icon" />
+                <IconSearch size={20} stroke={1.8} />
               </button>
               <button
                 type="button"
@@ -4025,12 +4035,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 disabled={pinnedMessages.length === 0}
                 title="Закреплённые сообщения"
               >
-                <span className="hamburger-lines" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
-                </span>
-                <span aria-hidden="true">📌</span>
+                <IconPinned size={20} stroke={1.8} />
               </button>
             </div>
           </header>
@@ -4153,10 +4158,10 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
               <div className="compose-tools">
                 <button type="button" aria-label="Эмодзи" onClick={handleEmojiToggle}>
-                  <img src={stickersIcon} alt="" className="tool-icon" />
+                  <IconMoodSmile size={20} stroke={1.8} />
                 </button>
                 <button type="button" aria-label="Файл" onClick={handleFileButtonClick}>
-                  <img src={paperclipIcon} alt="" className="tool-icon" />
+                  <IconPaperclip size={20} stroke={1.8} />
                 </button>
                 <button
                   type="button"
@@ -4167,7 +4172,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                   }}
                   disabled={recordingVideoNote}
                 >
-                  {recordingVoice ? "⏹" : <img src={microphoneIcon} alt="" className="tool-icon" />}
+                  {recordingVoice ? "⏹" : <IconMicrophone size={20} stroke={1.8} />}
                 </button>
                 <button
                   type="button"
@@ -4178,7 +4183,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                   }}
                   disabled={recordingVoice}
                 >
-                  {recordingVideoNote ? "⏹" : <img src={circleCameraIcon} alt="" className="tool-icon" />}
+                  {recordingVideoNote ? "⏹" : <IconVideo size={20} stroke={1.8} />}
                 </button>
               </div>
 
