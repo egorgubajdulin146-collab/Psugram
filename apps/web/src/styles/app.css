@@ -17,18 +17,6 @@
   overflow: hidden;
 }
 
-.auth-layout::before {
-  content: "";
-  position: absolute;
-  inset: auto clamp(18px, 7vw, 110px) clamp(-180px, -12vw, -80px) auto;
-  inline-size: min(62vw, 760px);
-  aspect-ratio: 1;
-  background: url("../assets/psu-seal-blue.svg") center / contain no-repeat;
-  opacity: 0.16;
-  filter: drop-shadow(0 24px 70px rgba(56, 168, 255, 0.22));
-  pointer-events: none;
-}
-
 .auth-product-panel {
   width: min(680px, 100%);
   position: relative;
@@ -953,13 +941,10 @@
   overflow-y: auto;
   border: 0;
   border-radius: 0;
-  background-image:
+  background:
     radial-gradient(circle at 16px 16px, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 100%),
-    url("../assets/psu-seal-blue.svg"),
     linear-gradient(145deg, rgba(56, 168, 255, 0.05), rgba(54, 99, 220, 0.025) 52%, transparent);
-  background-size: 28px 28px, min(64vh, 560px), auto;
-  background-position: 0 0, center, center;
-  background-repeat: repeat, no-repeat, no-repeat;
+  background-size: 28px 28px, auto;
   padding: 18px 18px 14px;
   display: flex;
   flex-direction: column;
