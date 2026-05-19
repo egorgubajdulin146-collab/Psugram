@@ -3156,7 +3156,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
   function handleMessageContextMenu(event: ReactMouseEvent<HTMLElement>, message: ChatMessage) {
     event.preventDefault();
-    setSelectedMessageId(message.id);
+    setSelectedMessageId(null);
     setMessageContextMenu({
       messageId: message.id,
       x: event.clientX,
@@ -4951,7 +4951,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               </button>
             ) : null}
 
-            {selectedMessage && !pinnedViewOpen ? (
+            {selectedMessage && !pinnedViewOpen && !messageContextMenu ? (
               <div className="selected-message-bar">
                 <div className="selected-message-copy">
                   <strong>{selectedMessage.author}</strong>
