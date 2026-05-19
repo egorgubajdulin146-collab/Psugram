@@ -228,6 +228,8 @@ export function updateProfile(
   token: string,
   input: {
     displayName?: string;
+    handle?: string;
+    studentTicket?: string;
     currentPassword?: string;
     newPassword?: string;
   }

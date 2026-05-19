@@ -3,12 +3,15 @@ export type User = {
   login: string;
   tag: string;
   displayName: string;
+  handle?: string;
   avatarUrl?: string | null;
   bannerUrl?: string | null;
   avatarFrameKey?: string | null;
   coinsBalance?: number;
   createdAt?: string;
   lastSeenAt?: string | null;
+  verified?: boolean;
+  studentTicket?: string | null;
 };
 
 export type AuthResponse = {

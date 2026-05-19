@@ -26,6 +26,7 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, String
       and (
         lower(u.displayName) like lower(concat('%', :query, '%'))
         or lower(u.handle) like lower(concat('%', :query, '%'))
+        or lower(u.id) like lower(concat('%', :query, '%'))
       )
     order by u.displayName asc
   """)
