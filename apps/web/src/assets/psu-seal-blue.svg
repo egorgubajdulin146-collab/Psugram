@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Perm University seal">
+  <defs>
+    <path id="topArc" d="M 142 512 A 370 370 0 0 1 882 512" />
+    <path id="bottomArc" d="M 882 512 A 370 370 0 0 1 142 512" />
+  </defs>
+  <g fill="none" stroke="#38a8ff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" opacity="0.62">
+    <circle cx="512" cy="512" r="490" />
+    <circle cx="512" cy="512" r="370" />
+    <circle cx="512" cy="512" r="300" />
+    <path d="M272 380h480v330H272z" />
+    <path d="M272 710h480" />
+    <path d="M402 812c56-20 110-18 110 0 0-18 54-20 110 0v122c-56-20-110-18-110 0 0-18-54-20-110 0z" />
+    <path d="M424 850c36-8 62-4 88 8m0 40c-26-12-52-16-88-8m176-40c-36-8-62-4-88 8m0 40c26-12 52-16 88-8" />
+    <path d="M352 585c-30-52 8-126 92-132h112c86 0 142 54 142 132 0 68-46 118-116 126" />
+    <path d="M350 650h258" />
+    <path d="M390 650c10 32-10 54-24 60h82c-14-6-24-28-14-60" />
+    <path d="M542 650c10 32-10 54-24 60h82c-14-6-24-28-14-60" />
+    <path d="M610 430c22-42 84-42 106 0 22-18 56-10 66 18 12 36-18 62-44 66-4 48-38 88-86 112-54-28-90-70-90-126 0-30 12-54 48-70z" />
+    <path d="M618 482c18 18 50 20 72 4m-34 34l-16 26h32z" />
+    <path d="M702 620l70 114h-84c20-40 10-80-18-110" />
+  </g>
+  <g fill="#38a8ff" opacity="0.68" font-family="Arial, Helvetica, sans-serif" font-weight="700">
+    <text font-size="80" text-anchor="middle">
+      <textPath href="#topArc" startOffset="50%">ПЕРМСКИЙ УНИВЕРСИТЕТ</textPath>
+    </text>
+    <text font-size="76" text-anchor="middle">
+      <textPath href="#bottomArc" startOffset="50%">PERM UNIVERSITY</textPath>
+    </text>
+    <text x="512" y="340" font-size="94" text-anchor="middle">1916</text>
+    <circle cx="112" cy="628" r="12" />
+    <circle cx="912" cy="628" r="12" />
+  </g>
+</svg>
