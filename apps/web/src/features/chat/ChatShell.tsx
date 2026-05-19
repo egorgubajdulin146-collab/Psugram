@@ -1103,9 +1103,9 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [profileModalDialogId, setProfileModalDialogId] = useState<string>(SELF_DIALOG_ID);
   const [profileDraftName, setProfileDraftName] = useState(user.displayName);
   const [profileDraftHandle, setProfileDraftHandle] = useState(getUserHandle(user));
-  const [profileStudentTicket, setProfileStudentTicket] = useState("");
+  const [profileStudentTicket, setProfileStudentTicket] = useState(() => normalizeStudentTicket(user.studentTicket ?? ""));
   const [profileDraftStudentTicket, setProfileDraftStudentTicket] = useState("");
-  const [profileVerified, setProfileVerified] = useState(false);
+  const [profileVerified, setProfileVerified] = useState(() => Boolean(user.verified));
   const [uiHint, setUiHint] = useState<string>("");
   const [userSearchResults, setUserSearchResults] = useState<SearchUser[]>([]);
   const [userSearchLoading, setUserSearchLoading] = useState(false);
@@ -1328,6 +1328,9 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       if (!raw) {
         setProfileHandle(getUserHandle(user));
         setProfileAvatarUrl(user.avatarUrl ? resolveAvatarDisplayUrl(user.avatarUrl, profileAvatarVersion) : null);
+        const userTicket = normalizeStudentTicket(user.studentTicket ?? "");
+        setProfileStudentTicket(userTicket);
+        setProfileVerified(Boolean(user.verified) || isVerifiedStudentTicket(userTicket));
         return;
       }
 
@@ -1338,7 +1341,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         verified?: boolean;
       };
 
-      const nextStudentTicket = normalizeStudentTicket(parsed.studentTicket ?? "");
+      const nextStudentTicket = normalizeStudentTicket(user.studentTicket ?? parsed.studentTicket ?? "");
       setProfileHandle(getUserHandle(user));
       setProfileAvatarUrl(
         user.avatarUrl
@@ -1348,12 +1351,13 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             : null
       );
       setProfileStudentTicket(nextStudentTicket);
-      setProfileVerified(Boolean(parsed.verified) || isVerifiedStudentTicket(nextStudentTicket));
+      setProfileVerified(Boolean(user.verified) || Boolean(parsed.verified) || isVerifiedStudentTicket(nextStudentTicket));
     } catch {
       setProfileHandle(getUserHandle(user));
       setProfileAvatarUrl(user.avatarUrl ? resolveAvatarDisplayUrl(user.avatarUrl, profileAvatarVersion) : null);
-      setProfileStudentTicket("");
-      setProfileVerified(false);
+      const userTicket = normalizeStudentTicket(user.studentTicket ?? "");
+      setProfileStudentTicket(userTicket);
+      setProfileVerified(Boolean(user.verified) || isVerifiedStudentTicket(userTicket));
     }
   }, [profileAvatarVersion, profileKey, user]);
 
@@ -3881,7 +3885,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
       onUserUpdate(result.user);
       setProfileHandle(getUserHandle(result.user));
-      setProfileStudentTicket(nextStudentTicket);
+      setProfileStudentTicket(normalizeStudentTicket(result.user.studentTicket ?? nextStudentTicket));
       setProfileVerified(Boolean(result.user.verified) || nextVerified);
       setProfileModalOpen(false);
       setUiHint(nextVerified ? `Профиль подтверждён: @${nextHandle}` : `Профиль обновлён: @${nextHandle}`);
