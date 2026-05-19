@@ -1,4 +1,4 @@
-import { CSSProperties, ChangeEvent, DragEvent as ReactDragEvent, FormEvent, KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, SyntheticEvent, useEffect, useMemo, useRef, useState, WheelEvent } from "react";
+import { CSSProperties, ChangeEvent, DragEvent as ReactDragEvent, FormEvent, Fragment, KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, SyntheticEvent, useEffect, useMemo, useRef, useState, WheelEvent } from "react";
 import {
   IconArrowDown,
   IconArrowLeft,
@@ -140,6 +140,7 @@ type ChatMessage = {
   kind: MessageKind;
   text: string;
   time: string;
+  createdAt?: string;
   durationSec: number | null;
   fileName: string | null;
   fileSize: number | null;
@@ -457,6 +458,40 @@ function formatBackendTime(value: string): string {
   });
 }
 
+function startOfLocalDay(value: Date): string {
+  return new Date(value.getFullYear(), value.getMonth(), value.getDate()).toISOString();
+}
+
+function messageDateKey(message: ChatMessage): string {
+  const date = message.createdAt ? new Date(message.createdAt) : new Date();
+  if (Number.isNaN(date.getTime())) {
+    return startOfLocalDay(new Date());
+  }
+
+  return startOfLocalDay(date);
+}
+
+function formatMessageDateLabel(value: string): string {
+  const date = new Date(value);
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+
+  if (date.toDateString() === today.toDateString()) {
+    return "Сегодня";
+  }
+
+  if (date.toDateString() === yesterday.toDateString()) {
+    return "Вчера";
+  }
+
+  return date.toLocaleDateString("ru-RU", {
+    day: "numeric",
+    month: "long",
+    year: date.getFullYear() === today.getFullYear() ? undefined : "numeric"
+  });
+}
+
 function backendChatToDialog(chat: BackendChat, messages: ChatMessage[] = []): DialogItem {
   const lastMessage = messages[messages.length - 1] ?? null;
   const title = chat.type === "DIRECT" ? (chat.peerTitle ?? chat.title) : chat.title;
@@ -502,6 +537,7 @@ function backendMessageToChatMessage(message: BackendMessage, token: string): Ch
         : "text",
     text: message.text,
     time: formatBackendTime(message.editedAt ?? message.createdAt),
+    createdAt: message.createdAt,
     durationSec: message.durationSec,
     fileName: message.fileName,
     fileSize: message.fileSize,
@@ -558,6 +594,7 @@ function buildIntroMessage(author: string, text: string): ChatMessage {
     kind: "text",
     text,
     time: nowTime(),
+    createdAt: new Date().toISOString(),
     durationSec: null,
     fileName: null,
     fileSize: null,
@@ -881,6 +918,7 @@ function normalizeMessage(message: ChatMessage): ChatMessage {
         ? null
         : (message.mediaUrl ?? null),
     mimeType: message.mimeType ?? null,
+    createdAt: typeof message.createdAt === "string" ? message.createdAt : new Date().toISOString(),
     replyTo: message.replyTo ?? null,
     pinned: Boolean(message.pinned),
     reactions
@@ -2170,6 +2208,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       kind: "text",
       text,
       time: nowTime(),
+      createdAt: new Date().toISOString(),
       durationSec: null,
       fileName: null,
       fileSize: null,
@@ -2187,6 +2226,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       kind: "sticker",
       text: sticker.symbol,
       time: nowTime(),
+      createdAt: new Date().toISOString(),
       durationSec: null,
       fileName: sticker.title,
       fileSize: null,
@@ -2203,6 +2243,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       author: user.displayName,
       mine: true,
       time: nowTime(),
+      createdAt: new Date().toISOString(),
       replyTo: message.replyTo ?? null
     };
   }
@@ -3279,6 +3320,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       kind: "file",
       text: "",
       time: nowTime(),
+      createdAt: new Date().toISOString(),
       durationSec: null,
       fileName: file.name,
       fileSize: file.size,
@@ -3450,6 +3492,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           kind: "voice",
           text: "",
           time: nowTime(),
+          createdAt: new Date().toISOString(),
           durationSec: elapsedSec,
           fileName,
           fileSize: blob.size,
@@ -3593,6 +3636,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           kind: "video_note",
           text: "",
           time: nowTime(),
+          createdAt: new Date().toISOString(),
           durationSec: elapsedSec,
           fileName,
           fileSize: blob.size,
@@ -3844,6 +3888,14 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     }
 
     return selectedDialog.peerIsOnline ? "онлайн" : "не в сети";
+  }
+
+  function getSelectedTypingLabel(): string {
+    if (!selectedDialog || !isDialogTyping(selectedDialog.id)) {
+      return "";
+    }
+
+    return selectedDialog.type === "group" ? "В группе печатают..." : `${selectedDialog.title} печатает...`;
   }
 
   function renderDialogAvatar(avatarInitials: string, dialogId: string, avatarUrl?: string | null) {
@@ -4713,30 +4765,52 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 </div>
               ) : (
                 <>
-                  {selectedMessages.length > 0 ? <div className="chat-day-separator">Сегодня</div> : null}
-                  {selectedMessages.map((message) => (
-                    <article
-                      key={message.id}
-                      ref={(node) => {
-                        messageRefs.current[message.id] = node;
-                      }}
-                      className={`message-bubble ${message.mine ? "mine" : ""} ${selectedMessageId === message.id ? "selected" : ""} ${activeSearchMessageId === message.id ? "search-match-active" : ""} ${message.pinned ? "pinned" : ""} ${message.kind === "video_note" ? "video-note-message" : ""} ${message.kind === "sticker" ? "sticker-bubble" : ""} ${message.kind === "file" && message.mimeType?.startsWith("image/") ? "image-message" : ""}`}
-                      onContextMenu={(event) => handleMessageContextMenu(event, message)}
-                      onClick={() => setSelectedMessageId((current) => (current === message.id ? null : message.id))}
-                    >
-                      {message.pinned ? <span className="message-pin-mark" title="Закреплено">📌</span> : null}
-                      {renderMessageBody(message)}
-                      {renderMessageReactions(message)}
-                      <footer>
-                        <time>{message.time}</time>
-                        {message.mine ? (
-                          <span className="message-status" title="Доставлено">
-                            <IconChecks size={15} stroke={2.2} />
-                          </span>
+                  {selectedMessages.length === 0 ? (
+                    <div className="chat-empty-state">
+                      <strong>{selectedDialog?.type === "group" ? "Группа готова" : "Диалог готов"}</strong>
+                      <span>
+                        {selectedDialog?.type === "group"
+                          ? "Напишите первое сообщение, отправьте файл, голосовое или кружок."
+                          : "Начните переписку сообщением, голосовым или файлом."}
+                      </span>
+                    </div>
+                  ) : null}
+                  {selectedMessages.map((message, index) => {
+                    const dateKey = messageDateKey(message);
+                    const previousMessage = selectedMessages[index - 1] ?? null;
+                    const showDateSeparator = !previousMessage || messageDateKey(previousMessage) !== dateKey;
+
+                    return (
+                      <Fragment key={message.id}>
+                        {showDateSeparator ? (
+                          <div className="chat-day-separator">{formatMessageDateLabel(dateKey)}</div>
                         ) : null}
-                      </footer>
-                    </article>
-                  ))}
+                        <article
+                          ref={(node) => {
+                            messageRefs.current[message.id] = node;
+                          }}
+                          className={`message-bubble ${message.mine ? "mine" : ""} ${selectedMessageId === message.id ? "selected" : ""} ${activeSearchMessageId === message.id ? "search-match-active" : ""} ${message.pinned ? "pinned" : ""} ${message.kind === "video_note" ? "video-note-message" : ""} ${message.kind === "sticker" ? "sticker-bubble" : ""} ${message.kind === "file" && message.mimeType?.startsWith("image/") ? "image-message" : ""}`}
+                          onContextMenu={(event) => handleMessageContextMenu(event, message)}
+                          onClick={() => setSelectedMessageId((current) => (current === message.id ? null : message.id))}
+                        >
+                          {message.pinned ? <span className="message-pin-mark" title="Закреплено">📌</span> : null}
+                          {!message.mine && selectedDialog?.type === "group" ? (
+                            <span className="message-author">{message.author}</span>
+                          ) : null}
+                          {renderMessageBody(message)}
+                          {renderMessageReactions(message)}
+                          <footer>
+                            <time>{message.time}</time>
+                            {message.mine ? (
+                              <span className="message-status" title="Доставлено">
+                                <IconChecks size={15} stroke={2.2} />
+                              </span>
+                            ) : null}
+                          </footer>
+                        </article>
+                      </Fragment>
+                    );
+                  })}
                 </>
               )}
             </div>
@@ -4806,6 +4880,13 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                     <IconX size={18} stroke={2} />
                   </button>
                 </div>
+              </div>
+            ) : null}
+
+            {getSelectedTypingLabel() ? (
+              <div className="typing-compose-bar" aria-live="polite">
+                <span className="typing-mini-dots" aria-hidden="true"><i /><i /><i /></span>
+                <strong>{getSelectedTypingLabel()}</strong>
               </div>
             ) : null}
 
