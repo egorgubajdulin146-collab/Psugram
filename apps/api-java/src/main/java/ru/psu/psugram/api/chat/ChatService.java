@@ -102,8 +102,9 @@ public class ChatService {
       throw new ApiException(HttpStatus.BAD_REQUEST, "Удалять через этот endpoint можно только группы");
     }
 
-    if (!systemAdminUserIds.contains(user.getId())) {
-      throw new ApiException(HttpStatus.FORBIDDEN, "Удалить группу может только администратор системы");
+    boolean canDelete = chat.getOwner().getId().equals(user.getId()) || systemAdminUserIds.contains(user.getId());
+    if (!canDelete) {
+      throw new ApiException(HttpStatus.FORBIDDEN, "Удалить группу может только создатель или администратор системы");
     }
 
     messages.deleteByChat(chat);

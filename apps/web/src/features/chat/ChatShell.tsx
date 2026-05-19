@@ -51,6 +51,7 @@ import {
   addGroupMember,
   createBackendChat,
   createRealtimeSocket,
+  deleteBackendGroup,
   deleteBackendMessage,
   editBackendMessage,
   listBackendChats,
@@ -563,6 +564,29 @@ function backendMessageToChatMessage(message: BackendMessage, token: string): Ch
     pinned: message.pinned,
     reactions: message.reactions ?? []
   };
+}
+
+function mergeBackendDialogsWithLocalState(
+  previousDialogs: DialogItem[],
+  backendDialogs: DialogItem[],
+  displayName: string
+): DialogItem[] {
+  const selfDialog =
+    previousDialogs.find((dialog) => dialog.id === SELF_DIALOG_ID) ?? buildInitialDialogs(displayName)[0];
+  const previousById = new Map(previousDialogs.map((dialog) => [dialog.id, dialog]));
+
+  return [
+    selfDialog,
+    ...backendDialogs.map((backendDialog) => {
+      const previousDialog = previousById.get(backendDialog.id);
+      return previousDialog
+        ? {
+          ...backendDialog,
+          folderId: previousDialog.folderId
+        }
+        : backendDialog;
+    })
+  ];
 }
 
 function isBackendDialogId(dialogId: string): boolean {
@@ -1394,11 +1418,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           return;
         }
 
-        setDialogs((prev) => {
-          const selfDialog =
-            prev.find((dialog) => dialog.id === SELF_DIALOG_ID) ?? buildInitialDialogs(user.displayName)[0];
-          return [selfDialog, ...dialogsFromBackend];
-        });
+        setDialogs((prev) => mergeBackendDialogsWithLocalState(prev, dialogsFromBackend, user.displayName));
 
         setSelectedDialogId((prev) => {
           if (prev === SELF_DIALOG_ID || dialogsFromBackend.some((dialog) => dialog.id === prev)) {
@@ -1440,11 +1460,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           return;
         }
 
-        setDialogs((prev) => {
-          const selfDialog =
-            prev.find((dialog) => dialog.id === SELF_DIALOG_ID) ?? buildInitialDialogs(user.displayName)[0];
-          return [selfDialog, ...dialogsFromBackend];
-        });
+        setDialogs((prev) => mergeBackendDialogsWithLocalState(prev, dialogsFromBackend, user.displayName));
 
         setSelectedDialogId((prev) => {
           if (prev === SELF_DIALOG_ID || dialogsFromBackend.some((dialog) => dialog.id === prev)) {
@@ -2601,7 +2617,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     setUiHint(`Сообщение переслано в "${targetDialog.title}"`);
   }
 
-  function handleDeleteSelectedChat() {
+  async function handleDeleteSelectedChat() {
     if (!selectedDialog) {
       return;
     }
@@ -2611,30 +2627,45 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       return;
     }
 
-    if (selectedDialog.type === "group") {
-      setUiHint("Удалить группу может только администратор системы");
+    const isGroup = selectedDialog.type === "group";
+    const isBackendGroup = isGroup && isBackendDialogId(selectedDialog.id);
+    const canDeleteGroup =
+      !isGroup ||
+      selectedDialog.currentUserRole === "owner" ||
+      selectedDialog.ownerUserId === user.id ||
+      !isBackendGroup;
+    if (!canDeleteGroup) {
+      setUiHint("Удалить группу может только создатель");
       return;
     }
 
-    const confirmed = window.confirm(`Удалить чат "${selectedDialog.title}"?`);
+    const confirmed = window.confirm(`${isGroup ? "Удалить группу" : "Удалить чат"} "${selectedDialog.title}"?`);
     if (!confirmed) {
       return;
     }
 
-    const nextSelectedId =
-      dialogs.find((dialog) => dialog.id !== selectedDialog.id && dialog.folderId === selectedDialog.folderId)?.id ??
-      dialogs.find((dialog) => dialog.id !== selectedDialog.id)?.id ??
-      SELF_DIALOG_ID;
+    try {
+      if (isBackendGroup) {
+        await deleteBackendGroup(token, selectedDialog.id);
+      }
 
-    setDialogs((prev) => prev.filter((dialog) => dialog.id !== selectedDialog.id));
-    setSelectedDialogId(nextSelectedId);
-    setChatProfileOpen(false);
-    setChatProfileMoreOpen(false);
-    if (profileModalDialogId === selectedDialog.id) {
-      setProfileModalOpen(false);
-      setProfileModalDialogId(SELF_DIALOG_ID);
+      const nextSelectedId =
+        dialogs.find((dialog) => dialog.id !== selectedDialog.id && dialog.folderId === selectedDialog.folderId)?.id ??
+        dialogs.find((dialog) => dialog.id !== selectedDialog.id)?.id ??
+        SELF_DIALOG_ID;
+
+      setDialogs((prev) => prev.filter((dialog) => dialog.id !== selectedDialog.id));
+      setSelectedDialogId(nextSelectedId);
+      setChatProfileOpen(false);
+      setChatProfileMoreOpen(false);
+      if (profileModalDialogId === selectedDialog.id) {
+        setProfileModalOpen(false);
+        setProfileModalDialogId(SELF_DIALOG_ID);
+      }
+      setUiHint(`${isGroup ? "Группа" : "Чат"} "${selectedDialog.title}" удалён`);
+    } catch (error) {
+      setUiHint(error instanceof Error ? error.message : "Не удалось удалить группу");
     }
-    setUiHint(`Чат "${selectedDialog.title}" удалён`);
   }
 
   async function loadGroupMembers(groupId = selectedBackendGroup?.id) {
@@ -5767,18 +5798,20 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 >
                   {theme === "dark" ? "Светлая тема" : "Тёмная тема"}
                 </button>
-                {selectedDialog.type !== "group" ? (
+                {selectedDialog.type !== "group" || canManageSelectedGroup ? (
                   <button
                     type="button"
                     className="danger"
-                    onClick={handleDeleteSelectedChat}
+                    onClick={() => {
+                      void handleDeleteSelectedChat();
+                    }}
                     disabled={selectedDialog.id === SELF_DIALOG_ID}
                   >
-                    Удалить чат
+                    {selectedDialog.type === "group" ? "Удалить группу" : "Удалить чат"}
                   </button>
                 ) : (
                   <span className="chat-profile-admin-note">
-                    Удаление группы доступно только администратору системы.
+                    Удаление группы доступно только создателю.
                   </span>
                 )}
               </div>

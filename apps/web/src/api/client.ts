@@ -316,6 +316,13 @@ export function removeGroupMember(token: string, groupId: string, userId: string
   });
 }
 
+export function deleteBackendGroup(token: string, groupId: string) {
+  return request<void>(`/api/groups/${groupId}`, {
+    method: "DELETE",
+    token
+  });
+}
+
 export function listBackendMessages(token: string, chatId: string) {
   return request<BackendMessage[]>(`/api/messages/chat/${chatId}`, { token });
 }

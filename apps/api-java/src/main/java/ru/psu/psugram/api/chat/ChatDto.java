@@ -47,11 +47,13 @@ public record ChatDto(
     List<ChatMember> members,
     Function<UserAccount, Boolean> onlineResolver
   ) {
-    UserAccount peer = members.stream()
-      .map(ChatMember::getUser)
-      .filter((member) -> !member.getId().equals(currentUser.getId()))
-      .findFirst()
-      .orElse(null);
+    UserAccount peer = chat.getType() == ChatType.DIRECT
+      ? members.stream()
+        .map(ChatMember::getUser)
+        .filter((member) -> !member.getId().equals(currentUser.getId()))
+        .findFirst()
+        .orElse(null)
+      : null;
     String currentUserRole = members.stream()
       .filter((member) -> member.getUser().getId().equals(currentUser.getId()))
       .findFirst()
@@ -60,7 +62,7 @@ public record ChatDto(
 
     return new ChatDto(
       chat.getId(),
-      peer == null ? chat.getTitle() : peer.getDisplayName(),
+      chat.getType() == ChatType.DIRECT && peer != null ? peer.getDisplayName() : chat.getTitle(),
       chat.getType(),
       chat.getOwner().getId(),
       peer == null ? null : peer.getId(),
