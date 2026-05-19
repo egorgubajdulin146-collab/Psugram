@@ -2859,12 +2859,13 @@
 }
 
 .create-chat-card {
-  inline-size: min(500px, 100%);
+  inline-size: 100%;
   display: grid;
   gap: 12px;
 }
 
 .mantine-chat-modal {
+  inline-size: min(560px, calc(100vw - 28px));
   border: 1px solid var(--line);
   background: var(--card-strong);
   box-shadow: var(--shadow);
@@ -2940,6 +2941,16 @@
   gap: 10px;
 }
 
+.create-chat-folder-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+.create-chat-folder-select {
+  min-inline-size: 0;
+}
+
 .create-chat-user-list {
   min-block-size: 132px;
   max-block-size: min(340px, 42vh);
@@ -2985,6 +2996,12 @@
 .create-chat-user-copy {
   min-inline-size: 0;
   inline-size: 100%;
+}
+
+@media (max-width: 520px) {
+  .create-chat-folder-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 .create-chat-actions {

@@ -3910,27 +3910,47 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     }
   }
 
-  function handleAddFolder() {
+  function createFolderFromPrompt(): FolderItem | null {
     const candidate = window.prompt("Название новой папки", "Проект");
     if (!candidate) {
-      return;
+      return null;
     }
 
     const nextName = candidate.trim().slice(0, 20);
     if (!nextName) {
-      return;
+      return null;
     }
 
     const duplicate = folders.some((folder) => folder.name.toLowerCase() === nextName.toLowerCase());
     if (duplicate) {
       setUiHint("Такая папка уже существует");
+      return null;
+    }
+
+    return { id: `folder-${Date.now()}`, name: nextName, required: false };
+  }
+
+  function handleAddFolder() {
+    const nextFolder = createFolderFromPrompt();
+    if (!nextFolder) {
       return;
     }
 
-    const nextId = `folder-${Date.now()}`;
-    setFolders((prev) => [...prev, { id: nextId, name: nextName, required: false }]);
-    setActiveFolderId(nextId);
-    setUiHint(`Папка "${nextName}" создана`);
+    setFolders((prev) => [...prev, nextFolder]);
+    setActiveFolderId(nextFolder.id);
+    setUiHint(`Папка "${nextFolder.name}" создана`);
+  }
+
+  function handleCreateChatFolder() {
+    const nextFolder = createFolderFromPrompt();
+    if (!nextFolder) {
+      return;
+    }
+
+    setFolders((prev) => [...prev, nextFolder]);
+    setActiveFolderId(nextFolder.id);
+    setCreateChatFolderId(nextFolder.id);
+    setUiHint(`Папка "${nextFolder.name}" создана`);
   }
 
   function moveSelectedDialogToFolder(folderId: string) {
@@ -5368,7 +5388,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         title="Новый чат"
         centered
         radius="md"
-        size="lg"
+        size={560}
         overlayProps={{ backgroundOpacity: 0.62, blur: 10 }}
         classNames={{ content: "mantine-chat-modal", header: "mantine-chat-modal-head" }}
       >
@@ -5472,16 +5492,28 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             />
           )}
 
-          <Select
-            label="Папка"
-            value={createChatFolderId}
-            onChange={(value) => setCreateChatFolderId(value ?? "personal")}
-            data={folders.map((folder) => ({
-              value: folder.id,
-              label: folder.name
-            }))}
-            radius="md"
-          />
+          <Group className="create-chat-folder-row" gap="sm">
+            <Select
+              className="create-chat-folder-select"
+              label="Папка"
+              value={createChatFolderId}
+              onChange={(value) => setCreateChatFolderId(value ?? "personal")}
+              data={folders.map((folder) => ({
+                value: folder.id,
+                label: folder.name
+              }))}
+              radius="md"
+            />
+            <Button
+              type="button"
+              variant="light"
+              radius="md"
+              leftSection={<IconPlus size={16} stroke={2} />}
+              onClick={handleCreateChatFolder}
+            >
+              Новая папка
+            </Button>
+          </Group>
 
           <Group justify="space-between" gap="sm">
             <Button type="button" variant="default" radius="md" onClick={() => setCreateChatOpen(false)}>
