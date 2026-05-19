@@ -26,7 +26,7 @@ public class UsersService {
 
   @Transactional(readOnly = true)
   public List<SearchUserDto> search(UserAccount currentUser, String query) {
-    String q = query == null ? "" : query.trim().replaceAll("^@+", "");
+    String q = normalizeSearchQuery(query);
     if (q.length() < 2) {
       return List.of();
     }
@@ -35,6 +35,16 @@ public class UsersService {
       .limit(20)
       .map(SearchUserDto::from)
       .toList();
+  }
+
+  private String normalizeSearchQuery(String query) {
+    if (query == null) {
+      return "";
+    }
+
+    return query.trim()
+      .replaceFirst("^@+", "")
+      .replaceFirst("(?i)^id:", "");
   }
 
   @Transactional(readOnly = true)

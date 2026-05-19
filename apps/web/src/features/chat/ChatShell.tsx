@@ -599,7 +599,7 @@ function getUserHandle(user: User): string {
 }
 
 function normalizeUserSearchQuery(value: string): string {
-  return value.trim().replace(/^@+/, "");
+  return value.trim().replace(/^@+/, "").replace(/^id:/i, "");
 }
 
 function normalizeStudentTicket(value: string): string {
@@ -2686,6 +2686,16 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     }
   }
 
+  async function handleAddGroupMemberByIdentifier() {
+    const identifier = normalizeUserSearchQuery(groupMemberSearch);
+    if (identifier.length < 2) {
+      setUiHint("Введите @id пользователя");
+      return;
+    }
+
+    await handleAddGroupMember(identifier);
+  }
+
   async function handleRemoveGroupMember(member: BackendChatMember) {
     if (!selectedBackendGroup || !canManageSelectedGroup) {
       setUiHint("Удалять участников может только создатель группы");
@@ -2729,7 +2739,13 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         return;
       }
 
-      setUiHint("Выберите пользователя из списка");
+      const directLookup = normalizeUserSearchQuery(createChatUserQuery);
+      if (directLookup.length >= 2) {
+        await handleOpenCreateChatByIdentifier(directLookup);
+        return;
+      }
+
+      setUiHint("Введите @id пользователя");
       return;
     }
 
@@ -2804,6 +2820,31 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       setUiHint(error instanceof Error ? error.message : "Не удалось открыть чат");
     } finally {
       setCreateChatUserOpeningId(null);
+    }
+  }
+
+  async function handleOpenCreateChatByIdentifier(identifier: string) {
+    setCreateChatSubmitting(true);
+    try {
+      const chat = await openBackendDirectChat(token, identifier);
+      const nextDialog = {
+        ...backendChatToDialog(chat),
+        folderId: folders.some((folder) => folder.id === createChatFolderId) ? createChatFolderId : "personal"
+      };
+      setDialogs((prev) => [nextDialog, ...prev.filter((dialog) => dialog.id !== nextDialog.id)]);
+      setSelectedDialogId(nextDialog.id);
+      setActiveFolderId(nextDialog.folderId);
+      setSearch("");
+      setUserSearchResults([]);
+      setCreateChatOpen(false);
+      setCreateChatUserQuery("");
+      setCreateChatUserResults([]);
+      setMobileView("chat");
+      setUiHint(`Чат "${nextDialog.title}" открыт`);
+    } catch (error) {
+      setUiHint(error instanceof Error ? error.message : "Не удалось открыть чат по ID");
+    } finally {
+      setCreateChatSubmitting(false);
     }
   }
 
@@ -5555,8 +5596,14 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 Создать
               </Button>
             ) : (
-              <Button type="button" variant="light" radius="md" disabled>
-                Выберите человека
+              <Button
+                type="submit"
+                variant="light"
+                radius="md"
+                loading={createChatSubmitting}
+                disabled={normalizeUserSearchQuery(createChatUserQuery).length < 2}
+              >
+                Открыть по ID
               </Button>
             )}
           </Group>
@@ -5766,7 +5813,18 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                     ) : groupMemberSearch.trim().length < 2 ? (
                       <p className="group-management-empty">Введите минимум 2 символа для поиска.</p>
                     ) : groupMemberCandidates.length === 0 ? (
-                      <p className="group-management-empty">Пользователи не найдены или уже в группе.</p>
+                      <div className="group-management-empty group-management-empty-action">
+                        <span>Пользователи не найдены или уже в группе.</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void handleAddGroupMemberByIdentifier();
+                          }}
+                          disabled={groupMemberActionLoading === normalizeUserSearchQuery(groupMemberSearch)}
+                        >
+                          Добавить по ID
+                        </button>
+                      </div>
                     ) : (
                       <div className="group-member-list">
                         {groupMemberCandidates.map((candidate) => (

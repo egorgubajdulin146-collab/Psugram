@@ -23,6 +23,7 @@ export type SearchUser = {
   id: string;
   login: string;
   tag: string;
+  handle?: string;
   displayName: string;
   avatarUrl?: string | null;
   avatarFrameKey?: string | null;

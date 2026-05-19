@@ -2,6 +2,7 @@ package ru.psu.psugram.api.chat;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -60,7 +61,7 @@ public class ChatService {
 
   @Transactional
   public ChatDto openDirect(UserAccount user, OpenDirectChatRequest request) {
-    UserAccount target = users.findById(request.targetUserId())
+    UserAccount target = findUserByPublicIdentifier(request.targetUserId())
       .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Пользователь не найден"));
 
     if (target.getId().equals(user.getId())) {
@@ -122,7 +123,7 @@ public class ChatService {
   @Transactional(readOnly = true)
   public List<SearchUserDto> searchGroupMemberCandidates(String chatId, UserAccount user, String query) {
     ChatDialog chat = requireGroupOwnerChat(chatId, user);
-    String q = query == null ? "" : query.trim().replaceAll("^@+", "");
+    String q = query == null ? "" : query.trim().replaceFirst("^@+", "").replaceFirst("(?i)^id:", "");
     if (q.length() < 2) {
       return List.of();
     }
@@ -138,7 +139,7 @@ public class ChatService {
   @Transactional
   public ChatDto addGroupMember(String chatId, UserAccount user, String targetUserId) {
     ChatDialog chat = requireGroupOwnerChat(chatId, user);
-    UserAccount target = users.findById(targetUserId)
+    UserAccount target = findUserByPublicIdentifier(targetUserId)
       .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Пользователь не найден"));
 
     if (members.existsByChatAndUser(chat, target)) {
@@ -167,6 +168,39 @@ public class ChatService {
     members.deleteByChatAndUser(chat, target);
     realtimeHub.broadcastChatUpdated(chat, "chat.member.remove", user.getId(), null);
     return toDto(chat, user);
+  }
+
+  private Optional<UserAccount> findUserByPublicIdentifier(String value) {
+    String identifier = normalizePublicIdentifier(value);
+    if (identifier.isBlank()) {
+      return Optional.empty();
+    }
+
+    Optional<UserAccount> byId = users.findById(identifier);
+    if (byId.isPresent()) {
+      return byId;
+    }
+
+    String lowerIdentifier = identifier.toLowerCase(java.util.Locale.ROOT);
+    if (!lowerIdentifier.equals(identifier)) {
+      byId = users.findById(lowerIdentifier);
+      if (byId.isPresent()) {
+        return byId;
+      }
+    }
+
+    return users.findByHandle(lowerIdentifier);
+  }
+
+  private String normalizePublicIdentifier(String value) {
+    if (value == null) {
+      return "";
+    }
+
+    return value.trim()
+      .replaceFirst("^@+", "")
+      .replaceFirst("(?i)^id:", "")
+      .replaceAll("\\s+", "");
   }
 
   private ChatDialog requireGroupMemberChat(String chatId, UserAccount user) {

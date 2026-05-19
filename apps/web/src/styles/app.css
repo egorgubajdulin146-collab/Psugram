@@ -2648,6 +2648,32 @@
   margin: 0;
 }
 
+.group-management-empty-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.group-management-empty-action span {
+  min-width: 0;
+}
+
+.group-management-empty-action button {
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  color: var(--text-main);
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.group-management-empty-action button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
 .group-member-list {
   display: grid;
   gap: 7px;
