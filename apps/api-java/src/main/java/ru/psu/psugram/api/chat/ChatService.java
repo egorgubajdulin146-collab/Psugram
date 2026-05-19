@@ -47,14 +47,14 @@ public class ChatService {
     ChatDialog chat = chats.save(new ChatDialog(request.title().trim(), request.type(), user));
     members.save(new ChatMember(chat, user, "owner"));
     realtimeHub.broadcastChatUpdated(chat, "chat.create", user.getId(), null);
-    return ChatDto.from(chat, user, members.findByChat(chat));
+    return toDto(chat, user);
   }
 
   @Transactional(readOnly = true)
   public List<ChatDto> list(UserAccount user) {
     return members.findByUserOrderByJoinedAtDesc(user).stream()
       .map(ChatMember::getChat)
-      .map((chat) -> ChatDto.from(chat, user, members.findByChat(chat)))
+      .map((chat) -> toDto(chat, user))
       .toList();
   }
 
@@ -71,14 +71,14 @@ public class ChatService {
     if (!existing.isEmpty()) {
       ChatDialog chat = existing.get(0);
       realtimeHub.broadcastChatUpdated(chat, "chat.open", user.getId(), null);
-      return ChatDto.from(chat, user, members.findByChat(chat));
+      return toDto(chat, user);
     }
 
     ChatDialog chat = chats.save(new ChatDialog(target.getDisplayName(), ChatType.DIRECT, user));
     members.save(new ChatMember(chat, user, "member"));
     members.save(new ChatMember(chat, target, "member"));
     realtimeHub.broadcastChatUpdated(chat, "chat.create", user.getId(), null);
-    return ChatDto.from(chat, user, members.findByChat(chat));
+    return toDto(chat, user);
   }
 
   @Transactional(readOnly = true)
@@ -115,7 +115,7 @@ public class ChatService {
   public List<ChatMemberDto> listGroupMembers(String chatId, UserAccount user) {
     ChatDialog chat = requireGroupMemberChat(chatId, user);
     return members.findByChat(chat).stream()
-      .map(ChatMemberDto::from)
+      .map((member) -> ChatMemberDto.from(member, realtimeHub.isUserOnline(member.getUser().getId())))
       .toList();
   }
 
@@ -147,7 +147,7 @@ public class ChatService {
 
     members.save(new ChatMember(chat, target, "member"));
     realtimeHub.broadcastChatUpdated(chat, "chat.member.add", user.getId(), null);
-    return ChatDto.from(chat, user, members.findByChat(chat));
+    return toDto(chat, user);
   }
 
   @Transactional
@@ -166,7 +166,7 @@ public class ChatService {
 
     members.deleteByChatAndUser(chat, target);
     realtimeHub.broadcastChatUpdated(chat, "chat.member.remove", user.getId(), null);
-    return ChatDto.from(chat, user, members.findByChat(chat));
+    return toDto(chat, user);
   }
 
   private ChatDialog requireGroupMemberChat(String chatId, UserAccount user) {
@@ -183,5 +183,9 @@ public class ChatService {
       throw new ApiException(HttpStatus.FORBIDDEN, "Управлять участниками может только создатель группы");
     }
     return chat;
+  }
+
+  private ChatDto toDto(ChatDialog chat, UserAccount user) {
+    return ChatDto.from(chat, user, members.findByChat(chat), (peer) -> realtimeHub.isUserOnline(peer.getId()));
   }
 }

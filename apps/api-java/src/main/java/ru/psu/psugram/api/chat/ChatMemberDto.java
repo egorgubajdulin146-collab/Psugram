@@ -10,10 +10,15 @@ public record ChatMemberDto(
   String handle,
   String avatarUrl,
   boolean verified,
+  boolean isOnline,
   String role,
   OffsetDateTime joinedAt
 ) {
   public static ChatMemberDto from(ChatMember member) {
+    return from(member, false);
+  }
+
+  public static ChatMemberDto from(ChatMember member, boolean isOnline) {
     UserAccount user = member.getUser();
     return new ChatMemberDto(
       user.getId(),
@@ -21,6 +26,7 @@ public record ChatMemberDto(
       user.getHandle(),
       UserDto.avatarUrl(user),
       user.isVerified(),
+      isOnline,
       member.getRole(),
       member.getJoinedAt()
     );

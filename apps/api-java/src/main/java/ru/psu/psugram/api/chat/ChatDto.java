@@ -2,7 +2,9 @@ package ru.psu.psugram.api.chat;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.function.Function;
 import ru.psu.psugram.api.auth.UserAccount;
+import ru.psu.psugram.api.auth.UserDto;
 
 public record ChatDto(
   String id,
@@ -12,6 +14,8 @@ public record ChatDto(
   String peerUserId,
   String peerTitle,
   String peerHandle,
+  String peerAvatarUrl,
+  boolean peerIsOnline,
   int memberCount,
   String currentUserRole,
   OffsetDateTime createdAt
@@ -25,6 +29,8 @@ public record ChatDto(
       null,
       null,
       null,
+      null,
+      false,
       1,
       "owner",
       chat.getCreatedAt()
@@ -32,6 +38,15 @@ public record ChatDto(
   }
 
   public static ChatDto from(ChatDialog chat, UserAccount currentUser, List<ChatMember> members) {
+    return from(chat, currentUser, members, ignored -> false);
+  }
+
+  public static ChatDto from(
+    ChatDialog chat,
+    UserAccount currentUser,
+    List<ChatMember> members,
+    Function<UserAccount, Boolean> onlineResolver
+  ) {
     UserAccount peer = members.stream()
       .map(ChatMember::getUser)
       .filter((member) -> !member.getId().equals(currentUser.getId()))
@@ -51,6 +66,8 @@ public record ChatDto(
       peer == null ? null : peer.getId(),
       peer == null ? null : peer.getDisplayName(),
       peer == null ? null : peer.getHandle(),
+      peer == null ? null : UserDto.avatarUrl(peer),
+      peer != null && Boolean.TRUE.equals(onlineResolver.apply(peer)),
       members.size(),
       currentUserRole,
       chat.getCreatedAt()

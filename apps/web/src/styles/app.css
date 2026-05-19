@@ -474,6 +474,82 @@
   flex-basis: 44px;
 }
 
+.avatar-presence-wrap {
+  position: relative;
+  inline-size: max-content;
+  block-size: max-content;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  isolation: isolate;
+}
+
+.mobile-brand .avatar-presence-wrap {
+  display: none;
+}
+
+.presence-dot {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  inline-size: 13px;
+  block-size: 13px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: #2fd16b;
+  box-shadow: 0 0 0 2px rgba(47, 209, 107, 0.18), 0 0 16px rgba(47, 209, 107, 0.42);
+  z-index: 2;
+}
+
+.presence-dot.typing {
+  inline-size: 20px;
+  block-size: 14px;
+  right: -2px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: #2fd16b;
+}
+
+.presence-dot.typing span,
+.presence-dot.typing::before,
+.presence-dot.typing::after {
+  content: "";
+  inline-size: 3px;
+  block-size: 3px;
+  border-radius: 50%;
+  background: #062916;
+  animation: typingPulse 1s infinite ease-in-out;
+}
+
+.presence-dot.typing {
+  grid-template-columns: repeat(3, 3px);
+  gap: 2px;
+}
+
+.presence-dot.typing::before {
+  animation-delay: -0.18s;
+}
+
+.presence-dot.typing::after {
+  animation-delay: 0.18s;
+}
+
+@keyframes typingPulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.45;
+    transform: translateY(1px);
+  }
+
+  40% {
+    opacity: 1;
+    transform: translateY(-1px);
+  }
+}
+
 .dialog-copy {
   display: grid;
   min-width: 0;
@@ -508,6 +584,20 @@
 .dialog-subtitle-row small {
   font-size: 0.98rem;
   color: var(--text-subtle);
+}
+
+.dialog-subtitle-row small:has(+ *) {
+  min-width: 0;
+}
+
+.typing-status-text,
+.dialog-subtitle-row small {
+  transition: color 0.18s ease;
+}
+
+.typing-status-text {
+  color: #2fd16b !important;
+  font-weight: 700;
 }
 
 .dialog-unread {
@@ -3301,6 +3391,10 @@
     font-weight: 800;
     outline: 2px solid rgba(73, 138, 255, 0.68);
     outline-offset: 2px;
+  }
+
+  .mobile-brand .avatar-presence-wrap {
+    display: inline-flex;
   }
 
   .dialogs-head h2 {

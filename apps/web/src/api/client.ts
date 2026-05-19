@@ -59,6 +59,8 @@ export type BackendChat = {
   peerUserId: string | null;
   peerTitle: string | null;
   peerHandle: string | null;
+  peerAvatarUrl: string | null;
+  peerIsOnline: boolean;
   memberCount: number;
   currentUserRole: "owner" | "member" | null;
   createdAt: string;
@@ -70,6 +72,7 @@ export type BackendChatMember = {
   handle: string;
   avatarUrl: string | null;
   verified: boolean;
+  isOnline: boolean;
   role: "owner" | "member";
   joinedAt: string;
 };

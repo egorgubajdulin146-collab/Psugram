@@ -168,6 +168,8 @@ type DialogItem = {
   type: DialogType;
   peerUserId?: string | null;
   ownerUserId?: string | null;
+  peerAvatarUrl?: string | null;
+  peerIsOnline?: boolean;
   memberCount?: number;
   currentUserRole?: "owner" | "member" | null;
   title: string;
@@ -465,6 +467,8 @@ function backendChatToDialog(chat: BackendChat, messages: ChatMessage[] = []): D
     type: chat.type === "GROUP" ? "group" : "private",
     peerUserId: chat.peerUserId,
     ownerUserId: chat.ownerUserId,
+    peerAvatarUrl: chat.peerAvatarUrl,
+    peerIsOnline: chat.peerIsOnline,
     memberCount: chat.memberCount,
     currentUserRole: chat.currentUserRole,
     title,
@@ -1059,6 +1063,11 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [groupMemberSearch, setGroupMemberSearch] = useState("");
   const [groupMembersLoading, setGroupMembersLoading] = useState(false);
   const [groupMemberActionLoading, setGroupMemberActionLoading] = useState<string | null>(null);
+  const [typingByDialog, setTypingByDialog] = useState<Record<string, Record<string, number>>>({});
+  const [typingTick, setTypingTick] = useState(Date.now());
+  const typingByDialogRef = useRef<Record<string, Record<string, number>>>({});
+  const typingStopTimerRef = useRef<number | null>(null);
+  const typingActiveDialogRef = useRef<string | null>(null);
 
   const selectedDialog = useMemo(
     () => dialogs.find((item) => item.id === selectedDialogId) ?? dialogs.find((item) => item.id === SELF_DIALOG_ID) ?? null,
@@ -1073,6 +1082,15 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   useEffect(() => {
     dialogsRef.current = dialogs;
   }, [dialogs]);
+
+  useEffect(() => {
+    typingByDialogRef.current = typingByDialog;
+  }, [typingByDialog]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setTypingTick(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
   const selectedDialogHandle = useMemo(() => {
     if (!selectedDialog || selectedDialog.id === SELF_DIALOG_ID) {
       return profileHandle;
@@ -1382,7 +1400,48 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         }
 
         if (event.type === "dm.updated") {
+          if (event.actorUserId) {
+            setTypingByDialog((prev) => {
+              const dialogTyping = prev[event.dmId];
+              if (!dialogTyping?.[event.actorUserId]) {
+                return prev;
+              }
+
+              const nextDialogTyping = { ...dialogTyping };
+              delete nextDialogTyping[event.actorUserId];
+              return {
+                ...prev,
+                [event.dmId]: nextDialogTyping
+              };
+            });
+          }
           void refreshChatsFromBackend();
+          return;
+        }
+
+        if (event.type === "users.updated") {
+          void refreshChatsFromBackend();
+          return;
+        }
+
+        if (event.type === "typing") {
+          if (event.userId === user.id) {
+            return;
+          }
+
+          setTypingByDialog((prev) => {
+            const nextDialogTyping = { ...(prev[event.dmId] ?? {}) };
+            if (event.isTyping) {
+              nextDialogTyping[event.userId] = Date.now() + 4500;
+            } else {
+              delete nextDialogTyping[event.userId];
+            }
+
+            return {
+              ...prev,
+              [event.dmId]: nextDialogTyping
+            };
+          });
           return;
         }
 
@@ -1451,6 +1510,20 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       active = false;
     };
   }, [selectedDialogId, token]);
+
+  useEffect(() => {
+    const activeTypingDialogId = typingActiveDialogRef.current;
+    if (!activeTypingDialogId || activeTypingDialogId === selectedDialogId) {
+      return;
+    }
+
+    sendTypingIndicator(activeTypingDialogId, false);
+    typingActiveDialogRef.current = null;
+    if (typingStopTimerRef.current !== null) {
+      window.clearTimeout(typingStopTimerRef.current);
+      typingStopTimerRef.current = null;
+    }
+  }, [selectedDialogId]);
 
   useEffect(() => {
     if (!selectedDialogId || !isBackendDialogId(selectedDialogId)) {
@@ -1825,6 +1898,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
   useEffect(() => {
     return () => {
+      if (typingActiveDialogRef.current) {
+        sendTypingIndicator(typingActiveDialogRef.current, false);
+      }
+      if (typingStopTimerRef.current !== null) {
+        window.clearTimeout(typingStopTimerRef.current);
+      }
       if (voiceRecorderRef.current?.state === "recording") {
         voiceCancelOnStopRef.current = true;
         voiceRecorderRef.current.stop();
@@ -1942,6 +2021,39 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     setShowEmojiPicker(false);
     setReplyDraft(null);
     setSelectedMessageId(null);
+    sendTypingIndicator(selectedDialog.id, false);
+    typingActiveDialogRef.current = null;
+    if (typingStopTimerRef.current !== null) {
+      window.clearTimeout(typingStopTimerRef.current);
+      typingStopTimerRef.current = null;
+    }
+  }
+
+  function handleDraftChange(value: string) {
+    setDraft(value);
+    if (!selectedDialog || !isBackendDialogId(selectedDialog.id)) {
+      return;
+    }
+
+    if (!value.trim()) {
+      sendTypingIndicator(selectedDialog.id, false);
+      typingActiveDialogRef.current = null;
+      if (typingStopTimerRef.current !== null) {
+        window.clearTimeout(typingStopTimerRef.current);
+        typingStopTimerRef.current = null;
+      }
+      return;
+    }
+
+    if (typingActiveDialogRef.current !== selectedDialog.id) {
+      if (typingActiveDialogRef.current) {
+        sendTypingIndicator(typingActiveDialogRef.current, false);
+      }
+      sendTypingIndicator(selectedDialog.id, true);
+      typingActiveDialogRef.current = selectedDialog.id;
+    }
+
+    scheduleTypingStop(selectedDialog.id);
   }
 
   function handleDraftKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -2596,6 +2708,33 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       ...payload
     }));
     return true;
+  }
+
+  function sendTypingIndicator(dialogId: string, isTyping: boolean) {
+    const socket = realtimeSocketRef.current;
+    if (!isBackendDialogId(dialogId) || !socket || socket.readyState !== WebSocket.OPEN) {
+      return;
+    }
+
+    socket.send(JSON.stringify({
+      type: "typing",
+      dmId: dialogId,
+      isTyping
+    }));
+  }
+
+  function scheduleTypingStop(dialogId: string) {
+    if (typingStopTimerRef.current !== null) {
+      window.clearTimeout(typingStopTimerRef.current);
+    }
+
+    typingStopTimerRef.current = window.setTimeout(() => {
+      sendTypingIndicator(dialogId, false);
+      if (typingActiveDialogRef.current === dialogId) {
+        typingActiveDialogRef.current = null;
+      }
+      typingStopTimerRef.current = null;
+    }, 1800);
   }
 
   function attachRemoteCallStream(stream: MediaStream) {
@@ -3660,12 +3799,100 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     setUiHint("Чат перемещён");
   }
 
-  function renderDialogAvatar(avatarInitials: string, dialogId: string) {
+  function dialogTypingUserIds(dialogId: string): string[] {
+    const typing = typingByDialogRef.current[dialogId] ?? {};
+    return Object.entries(typing)
+      .filter(([, expiresAt]) => expiresAt > typingTick)
+      .map(([userId]) => userId);
+  }
+
+  function isDialogTyping(dialogId: string): boolean {
+    return dialogTypingUserIds(dialogId).length > 0;
+  }
+
+  function isDialogOnline(dialog: DialogItem): boolean {
+    if (dialog.id === SELF_DIALOG_ID) {
+      return true;
+    }
+
+    return dialog.type === "private" && Boolean(dialog.peerIsOnline);
+  }
+
+  function getDialogSubtitle(dialog: DialogItem): string {
+    if (isDialogTyping(dialog.id)) {
+      return dialog.type === "group" ? "кто-то печатает..." : "печатает...";
+    }
+
+    return dialog.subtitle;
+  }
+
+  function getSelectedDialogStatus(): string {
+    if (!selectedDialog) {
+      return "Личные сообщения";
+    }
+
+    if (isDialogTyping(selectedDialog.id)) {
+      return selectedDialog.type === "group" ? "кто-то печатает..." : "печатает...";
+    }
+
+    if (selectedDialog.id === SELF_DIALOG_ID) {
+      return "Чат с собой";
+    }
+
+    if (selectedDialog.type === "group") {
+      return `${selectedDialog.memberCount ?? 1} участников`;
+    }
+
+    return selectedDialog.peerIsOnline ? "онлайн" : "не в сети";
+  }
+
+  function renderDialogAvatar(avatarInitials: string, dialogId: string, avatarUrl?: string | null) {
     if (dialogId === SELF_DIALOG_ID && profileAvatarUrl) {
       return <img src={profileAvatarUrl} alt="Мой аватар" className="avatar-image" />;
     }
 
+    if (avatarUrl) {
+      return <img src={resolveApiUrl(avatarUrl)} alt="" className="avatar-image" />;
+    }
+
     return avatarInitials;
+  }
+
+  function renderPresenceAvatar(input: {
+    className: string;
+    initials: string;
+    dialogId: string;
+    avatarUrl?: string | null;
+    online?: boolean;
+    typing?: boolean;
+  }) {
+    const presenceClassName = [
+      "avatar-presence-wrap",
+      input.online ? "online" : "",
+      input.typing ? "typing" : ""
+    ].filter(Boolean).join(" ");
+
+    return (
+      <span className={presenceClassName}>
+        <span className={input.className}>{renderDialogAvatar(input.initials, input.dialogId, input.avatarUrl)}</span>
+        {input.online || input.typing ? (
+          <span className={input.typing ? "presence-dot typing" : "presence-dot"} aria-hidden="true">
+            {input.typing ? <span /> : null}
+          </span>
+        ) : null}
+      </span>
+    );
+  }
+
+  function renderDialogPresenceAvatar(dialog: DialogItem, className = "dialog-avatar") {
+    return renderPresenceAvatar({
+      className,
+      initials: dialog.initials,
+      dialogId: dialog.id,
+      avatarUrl: dialog.peerAvatarUrl,
+      online: isDialogOnline(dialog),
+      typing: isDialogTyping(dialog.id)
+    });
   }
 
   function renderHighlightedText(value: string): ReactNode {
@@ -3941,7 +4168,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       <section className="dialog-column">
         <div className="dialogs-head">
           <div className="mobile-brand">
-            <span className="mobile-brand-avatar">{renderDialogAvatar(initials(user.displayName), SELF_DIALOG_ID)}</span>
+            {renderPresenceAvatar({
+              className: "mobile-brand-avatar",
+              initials: initials(user.displayName),
+              dialogId: SELF_DIALOG_ID,
+              online: true
+            })}
             <h2>Psugram</h2>
           </div>
           <div className="dialogs-head-actions">
@@ -4002,14 +4234,14 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                     setMobileView("chat");
                   }}
                 >
-                  <span className="dialog-avatar">{renderDialogAvatar(item.initials, item.id)}</span>
+                  {renderDialogPresenceAvatar(item)}
                   <span className="dialog-copy">
                     <span className="dialog-title-row">
                       <strong>{item.id === SELF_DIALOG_ID ? renderNameWithBadge(item.title, profileVerified) : item.title}</strong>
                       <time>{item.lastTime}</time>
                     </span>
                     <span className="dialog-subtitle-row">
-                      <small>{item.type === "group" ? "Группа" : item.subtitle}</small>
+                      <small>{item.type === "group" ? "Группа" : getDialogSubtitle(item)}</small>
                     </span>
                   </span>
                 </button>
@@ -4047,7 +4279,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
         <div className="mobile-panel mobile-profile-panel">
           <div className="mobile-profile-hero">
-            <span className="dialog-avatar self">{renderDialogAvatar(initials(user.displayName), SELF_DIALOG_ID)}</span>
+            {renderPresenceAvatar({
+              className: "dialog-avatar self",
+              initials: initials(user.displayName),
+              dialogId: SELF_DIALOG_ID,
+              online: true
+            })}
             <h2>{renderNameWithBadge(user.displayName, profileVerified)}</h2>
             <p>{maskPhone(user.login)}</p>
           </div>
@@ -4116,14 +4353,20 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                     void handleOpenUserSearchResult(result);
                   }}
                 >
-                  <span className="dialog-avatar">{initials(result.displayName)}</span>
+                  {renderPresenceAvatar({
+                    className: "dialog-avatar",
+                    initials: initials(result.displayName),
+                    dialogId: result.id,
+                    avatarUrl: result.avatarUrl,
+                    online: result.isOnline
+                  })}
                   <span className="dialog-copy">
                     <span className="dialog-title-row">
                       <strong>{result.displayName}</strong>
                       <time>{result.tag}</time>
                     </span>
                     <span className="dialog-subtitle-row">
-                      <small>Открыть личный чат</small>
+                      <small>{result.isOnline ? "онлайн" : "Открыть личный чат"}</small>
                     </span>
                   </span>
                 </button>
@@ -4147,14 +4390,14 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 setMobileView("chat");
               }}
             >
-              <span className="dialog-avatar">{renderDialogAvatar(item.initials, item.id)}</span>
+              {renderDialogPresenceAvatar(item)}
               <span className="dialog-copy">
                 <span className="dialog-title-row">
                   <strong>{item.id === SELF_DIALOG_ID ? renderNameWithBadge(item.title, profileVerified) : item.title}</strong>
                   <time>{item.lastTime}</time>
                 </span>
                 <span className="dialog-subtitle-row">
-                  <small>{item.subtitle}</small>
+                  <small>{getDialogSubtitle(item)}</small>
                 </span>
               </span>
               {item.unread > 0 ? <span className="dialog-unread">{item.unread}</span> : null}
@@ -4171,7 +4414,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               setMobileView("chat");
             }}
           >
-            <span className="dialog-avatar self">{renderDialogAvatar(initials(user.displayName), SELF_DIALOG_ID)}</span>
+            {renderPresenceAvatar({
+              className: "dialog-avatar self",
+              initials: initials(user.displayName),
+              dialogId: SELF_DIALOG_ID,
+              online: true
+            })}
             <span>
               <strong>{renderNameWithBadge(user.displayName, profileVerified)}</strong>
               <small>{maskPhone(user.login)}</small>
@@ -4318,21 +4566,22 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               <IconArrowLeft size={22} stroke={1.9} />
             </button>
             <button type="button" className="chat-title-button" onClick={handleOpenChatProfile}>
-              <span className="chat-head-avatar">
-                {selectedDialog ? renderDialogAvatar(selectedDialog.initials, selectedDialog.id) : initials(user.displayName)}
-              </span>
+              {selectedDialog
+                ? renderDialogPresenceAvatar(selectedDialog, "chat-head-avatar")
+                : renderPresenceAvatar({
+                    className: "chat-head-avatar",
+                    initials: initials(user.displayName),
+                    dialogId: SELF_DIALOG_ID,
+                    online: true
+                  })}
               <span className="chat-title-copy">
               <h3>
                 {selectedDialog?.id === SELF_DIALOG_ID
                   ? renderNameWithBadge(selectedDialog?.title ?? "Чат", profileVerified)
                   : selectedDialog?.title ?? "Чат"}
               </h3>
-              <p>
-                {selectedDialog?.id === SELF_DIALOG_ID
-                  ? "Чат с собой"
-                  : selectedDialog?.type === "group"
-                    ? "Группа"
-                    : "Личные сообщения"}
+              <p className={selectedDialog && isDialogTyping(selectedDialog.id) ? "typing-status-text" : ""}>
+                {getSelectedDialogStatus()}
               </p>
               </span>
             </button>
@@ -4696,7 +4945,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 <textarea
                   ref={draftInputRef}
                   value={draft}
-                  onChange={(event) => setDraft(event.target.value)}
+                  onChange={(event) => handleDraftChange(event.target.value)}
                   onKeyDown={handleDraftKeyDown}
                   placeholder={editingMessageId ? "Изменить сообщение..." : "Сообщение..."}
                   maxLength={1500}
@@ -4999,15 +5248,15 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             </div>
 
             <div className="chat-profile-hero">
-              <div className="chat-profile-avatar">
-                {renderDialogAvatar(selectedDialog.initials, selectedDialog.id)}
-              </div>
+              {renderDialogPresenceAvatar(selectedDialog, "chat-profile-avatar")}
               <h4>
                 {selectedDialog.id === SELF_DIALOG_ID
                   ? renderNameWithBadge(selectedDialog.title, profileVerified)
                   : selectedDialog.title}
               </h4>
-              <p>был(а) в сети недавно</p>
+              <p className={isDialogTyping(selectedDialog.id) ? "typing-status-text" : ""}>
+                {getSelectedDialogStatus()}
+              </p>
             </div>
 
             <div className="chat-profile-actions">
@@ -5104,10 +5353,16 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                       <div className="group-member-list">
                         {groupMemberCandidates.map((candidate) => (
                           <div key={candidate.id} className="group-member-row">
-                            <span className="dialog-avatar">{renderDialogAvatar(initials(candidate.displayName), candidate.id)}</span>
+                            {renderPresenceAvatar({
+                              className: "dialog-avatar",
+                              initials: initials(candidate.displayName),
+                              dialogId: candidate.id,
+                              avatarUrl: candidate.avatarUrl,
+                              online: candidate.isOnline
+                            })}
                             <span className="group-member-copy">
                               <strong>{renderNameWithBadge(candidate.displayName, Boolean(candidate.verified))}</strong>
-                              <small>{candidate.tag}</small>
+                              <small>{candidate.tag} · {candidate.isOnline ? "онлайн" : "не в сети"}</small>
                             </span>
                             <button
                               type="button"
@@ -5135,10 +5390,16 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                         const canRemove = canManageSelectedGroup && !isOwner;
                         return (
                           <div key={member.userId} className="group-member-row">
-                            <span className="dialog-avatar">{renderDialogAvatar(initials(member.displayName), member.userId)}</span>
+                            {renderPresenceAvatar({
+                              className: "dialog-avatar",
+                              initials: initials(member.displayName),
+                              dialogId: member.userId,
+                              avatarUrl: member.avatarUrl,
+                              online: member.isOnline
+                            })}
                             <span className="group-member-copy">
                               <strong>{renderNameWithBadge(member.displayName, member.verified)}</strong>
-                              <small>@{member.handle} · {isOwner ? "создатель" : "участник"}</small>
+                              <small>@{member.handle} · {isOwner ? "создатель" : "участник"} · {member.isOnline ? "онлайн" : "не в сети"}</small>
                             </span>
                             <button
                               type="button"
@@ -5468,7 +5729,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                   className="forward-target"
                   onClick={() => handleForwardToDialog(dialog.id)}
                 >
-                  <span className="dialog-avatar">{renderDialogAvatar(dialog.initials, dialog.id)}</span>
+                  {renderDialogPresenceAvatar(dialog)}
                   <span className="forward-target-copy">
                     <strong>{dialog.title}</strong>
                     <small>{dialog.type === "group" ? "Группа" : "Личные сообщения"}</small>

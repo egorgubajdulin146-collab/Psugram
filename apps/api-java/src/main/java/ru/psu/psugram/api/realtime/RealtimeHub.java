@@ -36,6 +36,7 @@ public class RealtimeHub {
     sessionsByUserId
       .computeIfAbsent(userId, ignored -> ConcurrentHashMap.newKeySet())
       .add(session);
+    broadcastPresence(userId, "presence.online");
   }
 
   public void removeSession(String userId, WebSocketSession session) {
@@ -47,7 +48,13 @@ public class RealtimeHub {
     sessions.remove(session);
     if (sessions.isEmpty()) {
       sessionsByUserId.remove(userId, sessions);
+      broadcastPresence(userId, "presence.offline");
     }
+  }
+
+  public boolean isUserOnline(String userId) {
+    Set<WebSocketSession> sessions = sessionsByUserId.get(userId);
+    return sessions != null && sessions.stream().anyMatch(WebSocketSession::isOpen);
   }
 
   public void sendReady(WebSocketSession session) {
@@ -151,6 +158,19 @@ public class RealtimeHub {
         send(session, payload);
       }
     }
+  }
+
+  @Transactional(readOnly = true)
+  private void broadcastPresence(String userId, String reason) {
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("type", "users.updated");
+    payload.put("reason", reason);
+    payload.put("actorUserId", userId);
+    payload.put("targetUserId", userId);
+    payload.put("at", Instant.now().toString());
+
+    List<String> peers = members.findPeerUserIdsForUser(userId);
+    broadcast(peers, payload);
   }
 
   private void send(WebSocketSession session, Map<String, Object> payload) {

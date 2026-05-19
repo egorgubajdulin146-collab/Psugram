@@ -33,6 +33,14 @@ public interface ChatMemberRepository extends JpaRepository<ChatMember, String> 
   List<String> findUserIdsByChatId(@Param("chatId") String chatId);
 
   @Query("""
+    select distinct peer.user.id from ChatMember currentMember, ChatMember peer
+    where currentMember.chat = peer.chat
+      and currentMember.user.id = :userId
+      and peer.user.id <> :userId
+  """)
+  List<String> findPeerUserIdsForUser(@Param("userId") String userId);
+
+  @Query("""
     select firstMember.chat from ChatMember firstMember, ChatMember secondMember
     where firstMember.chat = secondMember.chat
       and firstMember.chat.type = ru.psu.psugram.api.chat.ChatType.DIRECT
