@@ -2699,8 +2699,8 @@
   gap: 12px;
 }
 
-.chat-profile-info div,
-.chat-profile-info label {
+.chat-profile-info > div,
+.chat-profile-info > label {
   display: grid;
   gap: 4px;
   color: var(--text-subtle);
@@ -2711,18 +2711,14 @@
   font-size: 1.02rem;
 }
 
-.chat-profile-info div + div,
-.chat-profile-info label {
+.chat-profile-info > div + div,
+.chat-profile-info > label {
   border-top: 1px solid var(--line-soft);
   padding-top: 12px;
 }
 
-.chat-profile-info select {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--tool-button-bg);
-  color: var(--text-main);
-  padding: 9px 10px;
+.chat-profile-folder-control {
+  min-inline-size: 0;
 }
 
 .chat-profile-self-actions {
@@ -2996,6 +2992,22 @@
 .create-chat-user-copy {
   min-inline-size: 0;
   inline-size: 100%;
+}
+
+.folder-panel-card {
+  gap: 14px;
+}
+
+.folder-manager-list {
+  min-block-size: 160px;
+  max-block-size: min(320px, 40vh);
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 8px;
+  background: var(--surface-soft);
 }
 
 @media (max-width: 520px) {

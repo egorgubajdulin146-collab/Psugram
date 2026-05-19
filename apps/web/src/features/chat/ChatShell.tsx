@@ -1114,6 +1114,8 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [createChatUserResults, setCreateChatUserResults] = useState<SearchUser[]>([]);
   const [createChatUserLoading, setCreateChatUserLoading] = useState(false);
   const [createChatUserOpeningId, setCreateChatUserOpeningId] = useState<string | null>(null);
+  const [folderPanelOpen, setFolderPanelOpen] = useState(false);
+  const [folderDraftName, setFolderDraftName] = useState("");
   const [groupMemberPanel, setGroupMemberPanel] = useState<"members" | "add" | null>(null);
   const [groupMembers, setGroupMembers] = useState<BackendChatMember[]>([]);
   const [groupMemberCandidates, setGroupMemberCandidates] = useState<SearchUser[]>([]);
@@ -3910,14 +3912,10 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     }
   }
 
-  function createFolderFromPrompt(): FolderItem | null {
-    const candidate = window.prompt("Название новой папки", "Проект");
-    if (!candidate) {
-      return null;
-    }
-
+  function createFolderFromName(candidate: string): FolderItem | null {
     const nextName = candidate.trim().slice(0, 20);
     if (!nextName) {
+      setUiHint("Введите название папки");
       return null;
     }
 
@@ -3931,18 +3929,31 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   }
 
   function handleAddFolder() {
-    const nextFolder = createFolderFromPrompt();
+    setFolderDraftName("");
+    setFolderPanelOpen(true);
+  }
+
+  function handleSubmitFolderPanel(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const nextFolder = createFolderFromName(folderDraftName);
     if (!nextFolder) {
       return;
     }
 
     setFolders((prev) => [...prev, nextFolder]);
     setActiveFolderId(nextFolder.id);
+    setFolderDraftName("");
     setUiHint(`Папка "${nextFolder.name}" создана`);
   }
 
   function handleCreateChatFolder() {
-    const nextFolder = createFolderFromPrompt();
+    const candidate = window.prompt("Название новой папки", "Проект");
+    if (!candidate) {
+      return;
+    }
+
+    const nextFolder = createFolderFromName(candidate);
     if (!nextFolder) {
       return;
     }
@@ -5532,6 +5543,78 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         </form>
       </Modal>
 
+      <Modal
+        opened={folderPanelOpen}
+        onClose={() => setFolderPanelOpen(false)}
+        title="Папки чатов"
+        centered
+        radius="md"
+        size={560}
+        overlayProps={{ backgroundOpacity: 0.62, blur: 10 }}
+        classNames={{ content: "mantine-chat-modal", header: "mantine-chat-modal-head" }}
+      >
+        <form className="create-chat-card folder-panel-card" onSubmit={handleSubmitFolderPanel}>
+          <Paper className="folder-manager-list" withBorder radius="md">
+            <Group justify="space-between" px="xs" py={6}>
+              <Text size="xs" c="dimmed" fw={700}>
+                Все папки
+              </Text>
+              <Badge variant="light" color="psuBlue" size="sm">{folders.length}</Badge>
+            </Group>
+            <Stack gap={6}>
+              {folders.map((folder) => (
+                <Button
+                  key={folder.id}
+                  type="button"
+                  variant={activeFolderId === folder.id ? "light" : "subtle"}
+                  color={activeFolderId === folder.id ? "psuBlue" : "gray"}
+                  justify="space-between"
+                  fullWidth
+                  radius="md"
+                  onClick={() => setActiveFolderId(folder.id)}
+                  rightSection={activeFolderId === folder.id ? <Badge size="xs" color="psuBlue">активна</Badge> : null}
+                >
+                  {folder.name}
+                </Button>
+              ))}
+            </Stack>
+          </Paper>
+
+          <Group className="create-chat-folder-row" gap="sm">
+            <TextInput
+              className="create-chat-folder-select"
+              label="Новая папка"
+              value={folderDraftName}
+              onChange={(event) => setFolderDraftName(event.currentTarget.value)}
+              placeholder="Например: Проект"
+              maxLength={20}
+              radius="md"
+            />
+            <Button type="submit" radius="md" leftSection={<IconPlus size={16} stroke={2} />}>
+              Создать
+            </Button>
+          </Group>
+
+          <Group justify="space-between" gap="sm">
+            <Button type="button" variant="default" radius="md" onClick={() => setFolderPanelOpen(false)}>
+              Закрыть
+            </Button>
+            <Button
+              type="button"
+              variant="light"
+              radius="md"
+              onClick={() => {
+                setCreateChatFolderId(activeFolderId);
+                setFolderPanelOpen(false);
+                void handleCreateChat();
+              }}
+            >
+              Новый чат тут
+            </Button>
+          </Group>
+        </form>
+      </Modal>
+
       <input
         ref={avatarInputRef}
         type="file"
@@ -5754,19 +5837,39 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 <span>Статус</span>
                 <strong>был(а) в сети недавно</strong>
               </div>
-              <label>
-                Папка выбранного чата
-                <select
-                  value={selectedDialog.folderId}
-                  onChange={(event) => moveSelectedDialogToFolder(event.target.value)}
-                >
-                  {folders.map((folder) => (
-                    <option key={folder.id} value={folder.id}>
-                      {folder.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="chat-profile-folder-control">
+                <Text size="sm" c="dimmed">
+                  Папка выбранного чата
+                </Text>
+                <Group className="create-chat-folder-row" gap="sm">
+                  <Select
+                    className="create-chat-folder-select"
+                    value={selectedDialog.folderId}
+                    onChange={(value) => {
+                      if (value) {
+                        moveSelectedDialogToFolder(value);
+                      }
+                    }}
+                    data={folders.map((folder) => ({
+                      value: folder.id,
+                      label: folder.name
+                    }))}
+                    radius="md"
+                  />
+                  <Button
+                    type="button"
+                    variant="light"
+                    radius="md"
+                    leftSection={<IconPlus size={16} stroke={2} />}
+                    onClick={() => {
+                      setFolderDraftName("");
+                      setFolderPanelOpen(true);
+                    }}
+                  >
+                    Папка
+                  </Button>
+                </Group>
+              </div>
             </div>
 
             {selectedDialog.id === SELF_DIALOG_ID ? (
@@ -5829,192 +5932,148 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         </div>
       ) : null}
 
-      {profileModalOpen ? (
-        <div className="profile-modal-backdrop" onClick={() => setProfileModalOpen(false)}>
-          <div className="profile-modal-card" onClick={(event) => event.stopPropagation()}>
-            {profileModalIsSelf ? (
-              <>
-                <div className="profile-modal-head">
-                  <div className="profile-modal-tabs" role="tablist" aria-label="Профиль">
-                    <button
-                      type="button"
-                      className={profileModalSection === "profile" ? "active" : ""}
-                      onClick={() => setProfileModalSection("profile")}
-                    >
-                      Редактировать
-                    </button>
-                    <button
-                      type="button"
-                      className={profileModalSection === "settings" ? "active" : ""}
-                      onClick={() => setProfileModalSection("settings")}
-                    >
-                      Настройки
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    onClick={() => setProfileModalOpen(false)}
-                    aria-label="Закрыть окно"
-                  >
-                    ✕
-                  </button>
-                </div>
+      <Modal
+        opened={profileModalOpen}
+        onClose={() => setProfileModalOpen(false)}
+        title={profileModalIsSelf ? "Профиль" : "Профиль пользователя"}
+        centered
+        radius="md"
+        size={560}
+        overlayProps={{ backgroundOpacity: 0.62, blur: 10 }}
+        classNames={{ content: "mantine-chat-modal", header: "mantine-chat-modal-head" }}
+      >
+        {profileModalIsSelf ? (
+          <form className="create-chat-card profile-modal-form mantine-profile-modal-form" onSubmit={handleProfileModalSubmit}>
+            <SegmentedControl
+              fullWidth
+              radius="md"
+              value={profileModalSection}
+              onChange={(value) => setProfileModalSection(value as ProfileModalSection)}
+              data={[
+                { label: "Редактировать", value: "profile" },
+                { label: "Настройки", value: "settings" }
+              ]}
+            />
 
-                <form className="profile-modal-form" onSubmit={handleProfileModalSubmit}>
-                  <label>
-                    Имя профиля
-                    <input
-                      type="text"
-                      value={profileDraftName}
-                      onChange={(event) => setProfileDraftName(event.target.value)}
-                      minLength={2}
-                      maxLength={40}
-                      required
-                    />
-                  </label>
-
-                  <label>
-                    ID
-                    <div className="handle-input-wrap">
-                      <span>@</span>
-                      <input
-                        type="text"
-                        value={profileDraftHandle}
-                        onChange={(event) => setProfileDraftHandle(event.target.value)}
-                        minLength={3}
-                        maxLength={32}
-                        required
-                      />
-                    </div>
-                  </label>
-
-                  <label>
-                    Номер студенческого билета
-                    <input
-                      type="text"
-                      value={profileDraftStudentTicket}
-                      onChange={(event) => setProfileDraftStudentTicket(normalizeStudentTicket(event.target.value))}
-                      placeholder="Введите номер"
-                      minLength={4}
-                      maxLength={9}
-                    />
-                  </label>
-
-                  <p className={`verification-note ${profileVerified ? "verified" : ""}`}>
-                    {profileVerified
-                      ? "Профиль подтверждён. Галочка уже активна."
-                      : "Номер используется только для подтверждения профиля."}
-                  </p>
-
-                  <label>
-                    Телефон
-                    <input type="text" value={maskPhone(user.login)} readOnly />
-                  </label>
-
-                  {profileModalSection === "settings" ? (
-                    <div className="profile-modal-settings">
-                      <p>Оформление и медиа</p>
-                      <div className="profile-modal-theme-row">
-                        <button type="button" className={theme === "dark" ? "active" : ""} onClick={() => setTheme("dark")}>
-                          Тёмная
-                        </button>
-                        <button type="button" className={theme === "light" ? "active" : ""} onClick={() => setTheme("light")}>
-                          Светлая
-                        </button>
-                      </div>
-                      <div className="profile-modal-media-row">
-                        <button type="button" onClick={() => avatarInputRef.current?.click()}>
-                          Фото профиля
-                        </button>
-                        <button type="button" onClick={() => stickerInputRef.current?.click()}>
-                          Добавить стикер
-                        </button>
-                      </div>
-                      <div className="settings-summary-grid">
-                        <span>
-                          <strong>{customStickers.length}</strong>
-                          своих стикеров
-                        </span>
-                        <span>
-                          <strong>{recentStickerKeys.length}</strong>
-                          недавних
-                        </span>
-                        <span>
-                          <strong>{theme === "dark" ? "Dark" : "Light"}</strong>
-                          тема
-                        </span>
-                      </div>
-                      <button type="button" className="logout-button settings-logout" onClick={onLogout}>
-                        Выйти
-                      </button>
-                    </div>
-                  ) : null}
-
-                  <div className="profile-modal-actions">
-                    <button type="button" className="theme-toggle" onClick={() => setProfileModalOpen(false)}>
-                      Отмена
-                    </button>
-                    <button type="submit" className="send-button">
-                      Сохранить
-                    </button>
-                  </div>
-                </form>
-              </>
+            {profileModalSection === "profile" ? (
+              <Stack gap="sm">
+                <TextInput
+                  label="Имя профиля"
+                  value={profileDraftName}
+                  onChange={(event) => setProfileDraftName(event.currentTarget.value)}
+                  minLength={2}
+                  maxLength={40}
+                  required
+                  radius="md"
+                />
+                <TextInput
+                  label="ID"
+                  leftSection={<Text size="sm" c="psuBlue.3" fw={800}>@</Text>}
+                  value={profileDraftHandle}
+                  onChange={(event) => setProfileDraftHandle(event.currentTarget.value)}
+                  minLength={3}
+                  maxLength={32}
+                  required
+                  radius="md"
+                />
+                <TextInput
+                  label="Номер студенческого билета"
+                  value={profileDraftStudentTicket}
+                  onChange={(event) => setProfileDraftStudentTicket(normalizeStudentTicket(event.currentTarget.value))}
+                  placeholder="Введите номер"
+                  minLength={4}
+                  maxLength={9}
+                  radius="md"
+                />
+                <Text size="xs" c={profileVerified ? "psuBlue.3" : "dimmed"} className="verification-note">
+                  {profileVerified
+                    ? "Профиль подтверждён. Галочка уже активна."
+                    : "Номер используется только для подтверждения профиля."}
+                </Text>
+                <TextInput label="Телефон" value={maskPhone(user.login)} readOnly radius="md" />
+              </Stack>
             ) : (
-              <>
-                <div className="profile-modal-head">
-                  <h4 className="profile-view-title">Профиль пользователя</h4>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    onClick={() => setProfileModalOpen(false)}
-                    aria-label="Закрыть окно"
-                  >
-                    ✕
-                  </button>
+              <Stack gap="sm" className="profile-modal-settings">
+                <Text size="sm" fw={800}>
+                  Оформление и медиа
+                </Text>
+                <SegmentedControl
+                  fullWidth
+                  radius="md"
+                  value={theme}
+                  onChange={(value) => setTheme(value as ThemeMode)}
+                  data={[
+                    { label: "Тёмная", value: "dark" },
+                    { label: "Светлая", value: "light" }
+                  ]}
+                />
+                <Group grow gap="sm">
+                  <Button type="button" variant="light" radius="md" onClick={() => avatarInputRef.current?.click()}>
+                    Фото профиля
+                  </Button>
+                  <Button type="button" variant="light" radius="md" onClick={() => stickerInputRef.current?.click()}>
+                    Стикер
+                  </Button>
+                </Group>
+                <div className="settings-summary-grid">
+                  <span>
+                    <strong>{customStickers.length}</strong>
+                    своих стикеров
+                  </span>
+                  <span>
+                    <strong>{recentStickerKeys.length}</strong>
+                    недавних
+                  </span>
+                  <span>
+                    <strong>{theme === "dark" ? "Dark" : "Light"}</strong>
+                    тема
+                  </span>
                 </div>
-                <div className="profile-modal-form">
-                  <label>
-                    Имя профиля
-                    <input type="text" value={profileModalDialog?.title ?? "Пользователь"} readOnly />
-                  </label>
-                  <label>
-                    ID
-                    <div className="handle-input-wrap">
-                      <span>@</span>
-                      <input
-                        type="text"
-                        value={normalizeHandle(profileModalDialog?.title ?? "") || "psu_user"}
-                        readOnly
-                      />
-                    </div>
-                  </label>
-                  <label>
-                    Чат
-                    <input
-                      type="text"
-                      value={
-                        profileModalDialog?.type === "group"
-                          ? "Групповой чат"
-                          : profileModalDialog
-                            ? "Личные сообщения"
-                            : "Диалог"
-                      }
-                      readOnly
-                    />
-                  </label>
-                  <div className="profile-modal-actions">
-                    <button type="button" className="send-button" onClick={() => setProfileModalOpen(false)}>
-                      Закрыть
-                    </button>
-                  </div>
-                </div>
-              </>
+                <Button type="button" color="red" variant="light" radius="md" onClick={onLogout}>
+                  Выйти
+                </Button>
+              </Stack>
             )}
-          </div>
-        </div>
-      ) : null}
+
+            <Group justify="space-between" gap="sm">
+              <Button type="button" variant="default" radius="md" onClick={() => setProfileModalOpen(false)}>
+                Отмена
+              </Button>
+              <Button type="submit" radius="md">
+                Сохранить
+              </Button>
+            </Group>
+          </form>
+        ) : (
+          <Stack className="create-chat-card profile-modal-form mantine-profile-modal-form" gap="sm">
+            <TextInput label="Имя профиля" value={profileModalDialog?.title ?? "Пользователь"} readOnly radius="md" />
+            <TextInput
+              label="ID"
+              leftSection={<Text size="sm" c="psuBlue.3" fw={800}>@</Text>}
+              value={normalizeHandle(profileModalDialog?.title ?? "") || "psu_user"}
+              readOnly
+              radius="md"
+            />
+            <TextInput
+              label="Чат"
+              value={
+                profileModalDialog?.type === "group"
+                  ? "Групповой чат"
+                  : profileModalDialog
+                    ? "Личные сообщения"
+                    : "Диалог"
+              }
+              readOnly
+              radius="md"
+            />
+            <Group justify="flex-end">
+              <Button type="button" radius="md" onClick={() => setProfileModalOpen(false)}>
+                Закрыть
+              </Button>
+            </Group>
+          </Stack>
+        )}
+      </Modal>
 
       {forwardDraft ? (
         <div className="profile-modal-backdrop" onClick={() => setForwardDraft(null)}>
