@@ -59,7 +59,19 @@ export type BackendChat = {
   peerUserId: string | null;
   peerTitle: string | null;
   peerHandle: string | null;
+  memberCount: number;
+  currentUserRole: "owner" | "member" | null;
   createdAt: string;
+};
+
+export type BackendChatMember = {
+  userId: string;
+  displayName: string;
+  handle: string;
+  avatarUrl: string | null;
+  verified: boolean;
+  role: "owner" | "member";
+  joinedAt: string;
 };
 
 export type BackendMessageReaction = {
@@ -272,6 +284,30 @@ export function openBackendDirectChat(token: string, targetUserId: string) {
     method: "POST",
     token,
     body: { targetUserId }
+  });
+}
+
+export function listGroupMembers(token: string, groupId: string) {
+  return request<BackendChatMember[]>(`/api/groups/${groupId}/members`, { token });
+}
+
+export function searchGroupMemberCandidates(token: string, groupId: string, query: string) {
+  const q = encodeURIComponent(query);
+  return request<SearchUser[]>(`/api/groups/${groupId}/member-candidates?q=${q}`, { token });
+}
+
+export function addGroupMember(token: string, groupId: string, userId: string) {
+  return request<BackendChat>(`/api/groups/${groupId}/members`, {
+    method: "POST",
+    token,
+    body: { userId }
+  });
+}
+
+export function removeGroupMember(token: string, groupId: string, userId: string) {
+  return request<BackendChat>(`/api/groups/${groupId}/members/${userId}`, {
+    method: "DELETE",
+    token
   });
 }
 

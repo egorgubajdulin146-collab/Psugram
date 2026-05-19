@@ -1,11 +1,15 @@
 package ru.psu.psugram.api.chat;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.psu.psugram.api.auth.UserAccount;
 import ru.psu.psugram.api.auth.UserAccountRepository;
+import ru.psu.psugram.api.users.SearchUserDto;
 import ru.psu.psugram.api.message.ChatMessageRepository;
 import ru.psu.psugram.api.realtime.RealtimeHub;
 import ru.psu.psugram.api.shared.error.ApiException;
@@ -17,19 +21,25 @@ public class ChatService {
   private final ChatMessageRepository messages;
   private final UserAccountRepository users;
   private final RealtimeHub realtimeHub;
+  private final Set<String> systemAdminUserIds;
 
   public ChatService(
     ChatDialogRepository chats,
     ChatMemberRepository members,
     ChatMessageRepository messages,
     UserAccountRepository users,
-    RealtimeHub realtimeHub
+    RealtimeHub realtimeHub,
+    @Value("${psugram.system-admin-user-ids:}") String systemAdminUserIds
   ) {
     this.chats = chats;
     this.members = members;
     this.messages = messages;
     this.users = users;
     this.realtimeHub = realtimeHub;
+    this.systemAdminUserIds = Arrays.stream(systemAdminUserIds.split(","))
+      .map(String::trim)
+      .filter((value) -> !value.isBlank())
+      .collect(java.util.stream.Collectors.toSet());
   }
 
   @Transactional
@@ -37,7 +47,7 @@ public class ChatService {
     ChatDialog chat = chats.save(new ChatDialog(request.title().trim(), request.type(), user));
     members.save(new ChatMember(chat, user, "owner"));
     realtimeHub.broadcastChatUpdated(chat, "chat.create", user.getId(), null);
-    return ChatDto.from(chat);
+    return ChatDto.from(chat, user, members.findByChat(chat));
   }
 
   @Transactional(readOnly = true)
@@ -85,18 +95,93 @@ public class ChatService {
 
   @Transactional
   public void deleteGroup(String chatId, UserAccount user) {
-    ChatDialog chat = requireMemberChat(chatId, user);
+    ChatDialog chat = chats.findById(chatId)
+      .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Чат не найден"));
     if (chat.getType() != ChatType.GROUP) {
       throw new ApiException(HttpStatus.BAD_REQUEST, "Удалять через этот endpoint можно только группы");
     }
 
-    if (!chat.getOwner().getId().equals(user.getId())) {
-      throw new ApiException(HttpStatus.FORBIDDEN, "Удалить группу может только владелец");
+    if (!systemAdminUserIds.contains(user.getId())) {
+      throw new ApiException(HttpStatus.FORBIDDEN, "Удалить группу может только администратор системы");
     }
 
     messages.deleteByChat(chat);
     realtimeHub.broadcastChatUpdated(chat, "chat.delete", user.getId(), null);
     members.deleteByChat(chat);
     chats.delete(chat);
+  }
+
+  @Transactional(readOnly = true)
+  public List<ChatMemberDto> listGroupMembers(String chatId, UserAccount user) {
+    ChatDialog chat = requireGroupMemberChat(chatId, user);
+    return members.findByChat(chat).stream()
+      .map(ChatMemberDto::from)
+      .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public List<SearchUserDto> searchGroupMemberCandidates(String chatId, UserAccount user, String query) {
+    ChatDialog chat = requireGroupOwnerChat(chatId, user);
+    String q = query == null ? "" : query.trim();
+    if (q.length() < 2) {
+      return List.of();
+    }
+
+    Set<String> existingMemberIds = members.findUserIdsByChat(chat).stream().collect(java.util.stream.Collectors.toSet());
+    return users.searchUsers(user.getId(), q).stream()
+      .filter((candidate) -> !existingMemberIds.contains(candidate.getId()))
+      .limit(20)
+      .map(SearchUserDto::from)
+      .toList();
+  }
+
+  @Transactional
+  public ChatDto addGroupMember(String chatId, UserAccount user, String targetUserId) {
+    ChatDialog chat = requireGroupOwnerChat(chatId, user);
+    UserAccount target = users.findById(targetUserId)
+      .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Пользователь не найден"));
+
+    if (members.existsByChatAndUser(chat, target)) {
+      throw new ApiException(HttpStatus.CONFLICT, "Пользователь уже в группе");
+    }
+
+    members.save(new ChatMember(chat, target, "member"));
+    realtimeHub.broadcastChatUpdated(chat, "chat.member.add", user.getId(), null);
+    return ChatDto.from(chat, user, members.findByChat(chat));
+  }
+
+  @Transactional
+  public ChatDto removeGroupMember(String chatId, UserAccount user, String targetUserId) {
+    ChatDialog chat = requireGroupOwnerChat(chatId, user);
+    UserAccount target = users.findById(targetUserId)
+      .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Пользователь не найден"));
+
+    if (target.getId().equals(chat.getOwner().getId())) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Нельзя удалить создателя группы");
+    }
+
+    if (!members.existsByChatAndUser(chat, target)) {
+      throw new ApiException(HttpStatus.NOT_FOUND, "Пользователь не состоит в группе");
+    }
+
+    members.deleteByChatAndUser(chat, target);
+    realtimeHub.broadcastChatUpdated(chat, "chat.member.remove", user.getId(), null);
+    return ChatDto.from(chat, user, members.findByChat(chat));
+  }
+
+  private ChatDialog requireGroupMemberChat(String chatId, UserAccount user) {
+    ChatDialog chat = requireMemberChat(chatId, user);
+    if (chat.getType() != ChatType.GROUP) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Операция доступна только для группы");
+    }
+    return chat;
+  }
+
+  private ChatDialog requireGroupOwnerChat(String chatId, UserAccount user) {
+    ChatDialog chat = requireGroupMemberChat(chatId, user);
+    if (!chat.getOwner().getId().equals(user.getId())) {
+      throw new ApiException(HttpStatus.FORBIDDEN, "Управлять участниками может только создатель группы");
+    }
+    return chat;
   }
 }

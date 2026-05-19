@@ -53,4 +53,8 @@ public class ChatMember {
   public String getRole() {
     return role;
   }
+
+  public OffsetDateTime getJoinedAt() {
+    return joinedAt;
+  }
 }

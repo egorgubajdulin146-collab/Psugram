@@ -1,6 +1,7 @@
 package ru.psu.psugram.api.chat;
 
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -11,9 +12,13 @@ public interface ChatMemberRepository extends JpaRepository<ChatMember, String> 
 
   List<ChatMember> findByChat(ChatDialog chat);
 
+  Optional<ChatMember> findByChatAndUser(ChatDialog chat, UserAccount user);
+
   boolean existsByChatAndUser(ChatDialog chat, UserAccount user);
 
   void deleteByChat(ChatDialog chat);
+
+  void deleteByChatAndUser(ChatDialog chat, UserAccount user);
 
   @Query("""
     select member.user.id from ChatMember member

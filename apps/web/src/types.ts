@@ -23,6 +23,7 @@ export type SearchUser = {
   displayName: string;
   avatarUrl?: string | null;
   avatarFrameKey?: string | null;
+  verified?: boolean;
   isOnline: boolean;
   lastSeenAt: string | null;
   isBlockedByMe: boolean;

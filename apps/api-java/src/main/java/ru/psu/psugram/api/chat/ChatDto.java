@@ -12,6 +12,8 @@ public record ChatDto(
   String peerUserId,
   String peerTitle,
   String peerHandle,
+  int memberCount,
+  String currentUserRole,
   OffsetDateTime createdAt
 ) {
   public static ChatDto from(ChatDialog chat) {
@@ -23,6 +25,8 @@ public record ChatDto(
       null,
       null,
       null,
+      1,
+      "owner",
       chat.getCreatedAt()
     );
   }
@@ -33,6 +37,11 @@ public record ChatDto(
       .filter((member) -> !member.getId().equals(currentUser.getId()))
       .findFirst()
       .orElse(null);
+    String currentUserRole = members.stream()
+      .filter((member) -> member.getUser().getId().equals(currentUser.getId()))
+      .findFirst()
+      .map(ChatMember::getRole)
+      .orElse(null);
 
     return new ChatDto(
       chat.getId(),
@@ -42,6 +51,8 @@ public record ChatDto(
       peer == null ? null : peer.getId(),
       peer == null ? null : peer.getDisplayName(),
       peer == null ? null : peer.getHandle(),
+      members.size(),
+      currentUserRole,
       chat.getCreatedAt()
     );
   }

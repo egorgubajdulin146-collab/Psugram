@@ -31,17 +31,22 @@ import { DmCallIceCandidate, RealtimeEvent, SearchUser, SystemEmoji, User } from
 import verifyBadgeIcon from "../../assets/icons/verify-badge.png";
 import {
   BackendChat,
+  BackendChatMember,
   BackendMessage,
+  addGroupMember,
   createBackendChat,
   createRealtimeSocket,
   deleteBackendMessage,
   editBackendMessage,
   listBackendChats,
   listBackendMessages,
+  listGroupMembers,
   openBackendDirectChat,
   parseRealtimeEvent,
+  removeGroupMember,
   resolveApiUrl,
   resolveMediaUrl,
+  searchGroupMemberCandidates,
   searchUsers,
   sendBackendMessage,
   toggleBackendMessagePin,
@@ -162,6 +167,9 @@ type DialogItem = {
   folderId: string;
   type: DialogType;
   peerUserId?: string | null;
+  ownerUserId?: string | null;
+  memberCount?: number;
+  currentUserRole?: "owner" | "member" | null;
   title: string;
   subtitle: string;
   initials: string;
@@ -456,8 +464,15 @@ function backendChatToDialog(chat: BackendChat, messages: ChatMessage[] = []): D
     folderId: "personal",
     type: chat.type === "GROUP" ? "group" : "private",
     peerUserId: chat.peerUserId,
+    ownerUserId: chat.ownerUserId,
+    memberCount: chat.memberCount,
+    currentUserRole: chat.currentUserRole,
     title,
-    subtitle: lastMessage ? getDialogSubtitleFromMessage(lastMessage) : "Сообщений пока нет",
+    subtitle: lastMessage
+      ? getDialogSubtitleFromMessage(lastMessage)
+      : chat.type === "GROUP"
+        ? `${chat.memberCount} участников`
+        : "Сообщений пока нет",
     initials: initials(title),
     unread: 0,
     lastTime: lastMessage ? lastMessage.time : formatBackendTime(chat.createdAt),
@@ -495,7 +510,7 @@ function backendMessageToChatMessage(message: BackendMessage, token: string): Ch
 }
 
 function isBackendDialogId(dialogId: string): boolean {
-  return dialogId !== SELF_DIALOG_ID && !dialogId.startsWith("dm-") && !dialogId.startsWith("dlg-");
+  return dialogId !== SELF_DIALOG_ID && !dialogId.startsWith("dm-") && !dialogId.startsWith("dlg-") && !dialogId.startsWith("grp-");
 }
 
 function escapeRegExp(value: string): string {
@@ -1038,11 +1053,22 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [createChatTitle, setCreateChatTitle] = useState("");
   const [createChatFolderId, setCreateChatFolderId] = useState(initialActiveFolderId);
   const [createChatSubmitting, setCreateChatSubmitting] = useState(false);
+  const [groupMemberPanel, setGroupMemberPanel] = useState<"members" | "add" | null>(null);
+  const [groupMembers, setGroupMembers] = useState<BackendChatMember[]>([]);
+  const [groupMemberCandidates, setGroupMemberCandidates] = useState<SearchUser[]>([]);
+  const [groupMemberSearch, setGroupMemberSearch] = useState("");
+  const [groupMembersLoading, setGroupMembersLoading] = useState(false);
+  const [groupMemberActionLoading, setGroupMemberActionLoading] = useState<string | null>(null);
 
   const selectedDialog = useMemo(
     () => dialogs.find((item) => item.id === selectedDialogId) ?? dialogs.find((item) => item.id === SELF_DIALOG_ID) ?? null,
     [dialogs, selectedDialogId]
   );
+  const selectedBackendGroup =
+    selectedDialog?.type === "group" && isBackendDialogId(selectedDialog.id) ? selectedDialog : null;
+  const canManageSelectedGroup =
+    Boolean(selectedBackendGroup) &&
+    (selectedBackendGroup?.currentUserRole === "owner" || selectedBackendGroup?.ownerUserId === user.id);
 
   useEffect(() => {
     dialogsRef.current = dialogs;
@@ -1655,6 +1681,10 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     setPinnedViewOpen(false);
     setChatProfileOpen(false);
     setChatProfileMoreOpen(false);
+    setGroupMemberPanel(null);
+    setGroupMemberSearch("");
+    setGroupMembers([]);
+    setGroupMemberCandidates([]);
   }, [selectedDialogId]);
 
   useEffect(() => {
@@ -1727,6 +1757,40 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
     setChatSearchIndex((prev) => Math.min(prev, chatSearchMatches.length - 1));
   }, [chatSearchMatches.length]);
+
+  useEffect(() => {
+    if (groupMemberPanel !== "add" || !selectedBackendGroup || !canManageSelectedGroup) {
+      setGroupMemberCandidates([]);
+      return;
+    }
+
+    const query = groupMemberSearch.trim();
+    if (query.length < 2) {
+      setGroupMemberCandidates([]);
+      return;
+    }
+
+    let active = true;
+    const timeout = window.setTimeout(() => {
+      searchGroupMemberCandidates(token, selectedBackendGroup.id, query)
+        .then((candidates) => {
+          if (active) {
+            setGroupMemberCandidates(candidates);
+          }
+        })
+        .catch((error) => {
+          if (active) {
+            setUiHint(error instanceof Error ? error.message : "Не удалось найти пользователей");
+            setGroupMemberCandidates([]);
+          }
+        });
+    }, 250);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, [canManageSelectedGroup, groupMemberPanel, groupMemberSearch, selectedBackendGroup, token]);
 
   useEffect(() => {
     if (!activeSearchMessageId) {
@@ -1943,6 +2007,24 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           subtitle,
           lastTime: message.time,
           messages: [...item.messages, message]
+        };
+      })
+    );
+  }
+
+  function mergeBackendChatIntoDialogs(chat: BackendChat) {
+    setDialogs((prev) =>
+      prev.map((dialog) => {
+        if (dialog.id !== chat.id) {
+          return dialog;
+        }
+
+        const backendDialog = backendChatToDialog(chat, dialog.messages);
+        return {
+          ...backendDialog,
+          folderId: dialog.folderId,
+          subtitle: dialog.messages.length > 0 ? dialog.subtitle : backendDialog.subtitle,
+          lastTime: dialog.lastTime
         };
       })
     );
@@ -2288,30 +2370,6 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     setUiHint(`Сообщение переслано в "${targetDialog.title}"`);
   }
 
-  function handleDeleteGroup() {
-    if (!selectedDialog || selectedDialog.type !== "group") {
-      return;
-    }
-
-    const confirmed = window.confirm(`Удалить группу "${selectedDialog.title}"?`);
-    if (!confirmed) {
-      return;
-    }
-
-    const nextSelectedId =
-      dialogs.find((dialog) => dialog.id !== selectedDialog.id && dialog.folderId === selectedDialog.folderId)?.id ??
-      dialogs.find((dialog) => dialog.id !== selectedDialog.id)?.id ??
-      SELF_DIALOG_ID;
-
-    setDialogs((prev) => prev.filter((dialog) => dialog.id !== selectedDialog.id));
-    setSelectedDialogId(nextSelectedId);
-    if (profileModalDialogId === selectedDialog.id) {
-      setProfileModalOpen(false);
-      setProfileModalDialogId(SELF_DIALOG_ID);
-    }
-    setUiHint(`Группа "${selectedDialog.title}" удалена`);
-  }
-
   function handleDeleteSelectedChat() {
     if (!selectedDialog) {
       return;
@@ -2319,6 +2377,11 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
     if (selectedDialog.id === SELF_DIALOG_ID) {
       setUiHint("Чат с собой нельзя удалить");
+      return;
+    }
+
+    if (selectedDialog.type === "group") {
+      setUiHint("Удалить группу может только администратор системы");
       return;
     }
 
@@ -2341,6 +2404,79 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       setProfileModalDialogId(SELF_DIALOG_ID);
     }
     setUiHint(`Чат "${selectedDialog.title}" удалён`);
+  }
+
+  async function loadGroupMembers(groupId = selectedBackendGroup?.id) {
+    if (!groupId) {
+      return;
+    }
+
+    setGroupMembersLoading(true);
+    try {
+      const members = await listGroupMembers(token, groupId);
+      setGroupMembers(members);
+    } catch (error) {
+      setUiHint(error instanceof Error ? error.message : "Не удалось загрузить участников");
+    } finally {
+      setGroupMembersLoading(false);
+    }
+  }
+
+  function handleOpenGroupPanel(panel: "members" | "add") {
+    if (!selectedBackendGroup) {
+      setUiHint("Участники доступны только для группы из базы");
+      return;
+    }
+
+    setGroupMemberPanel(panel);
+    setChatProfileMoreOpen(false);
+    setGroupMemberSearch("");
+    setGroupMemberCandidates([]);
+    void loadGroupMembers(selectedBackendGroup.id);
+  }
+
+  async function handleAddGroupMember(userId: string) {
+    if (!selectedBackendGroup || !canManageSelectedGroup) {
+      setUiHint("Добавлять участников может только создатель группы");
+      return;
+    }
+
+    setGroupMemberActionLoading(userId);
+    try {
+      const updated = await addGroupMember(token, selectedBackendGroup.id, userId);
+      mergeBackendChatIntoDialogs(updated);
+      setGroupMemberCandidates((prev) => prev.filter((candidate) => candidate.id !== userId));
+      await loadGroupMembers(selectedBackendGroup.id);
+      setUiHint("Участник добавлен");
+    } catch (error) {
+      setUiHint(error instanceof Error ? error.message : "Не удалось добавить участника");
+    } finally {
+      setGroupMemberActionLoading(null);
+    }
+  }
+
+  async function handleRemoveGroupMember(member: BackendChatMember) {
+    if (!selectedBackendGroup || !canManageSelectedGroup) {
+      setUiHint("Удалять участников может только создатель группы");
+      return;
+    }
+
+    const confirmed = window.confirm(`Удалить ${member.displayName} из группы?`);
+    if (!confirmed) {
+      return;
+    }
+
+    setGroupMemberActionLoading(member.userId);
+    try {
+      const updated = await removeGroupMember(token, selectedBackendGroup.id, member.userId);
+      mergeBackendChatIntoDialogs(updated);
+      setGroupMembers((prev) => prev.filter((item) => item.userId !== member.userId));
+      setUiHint("Участник удалён");
+    } catch (error) {
+      setUiHint(error instanceof Error ? error.message : "Не удалось удалить участника");
+    } finally {
+      setGroupMemberActionLoading(null);
+    }
   }
 
   async function handleCreateChat() {
@@ -4897,20 +5033,129 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
             {chatProfileMoreOpen ? (
               <div className="chat-profile-more-menu">
+                {selectedDialog.type === "group" ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenGroupPanel("add")}
+                      disabled={!canManageSelectedGroup}
+                    >
+                      Добавить участника
+                    </button>
+                    <button type="button" onClick={() => handleOpenGroupPanel("members")}>
+                      Участники
+                    </button>
+                  </>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
                 >
                   {theme === "dark" ? "Светлая тема" : "Тёмная тема"}
                 </button>
-                <button
-                  type="button"
-                  className="danger"
-                  onClick={handleDeleteSelectedChat}
-                  disabled={selectedDialog.id === SELF_DIALOG_ID}
-                >
-                  Удалить чат
-                </button>
+                {selectedDialog.type !== "group" ? (
+                  <button
+                    type="button"
+                    className="danger"
+                    onClick={handleDeleteSelectedChat}
+                    disabled={selectedDialog.id === SELF_DIALOG_ID}
+                  >
+                    Удалить чат
+                  </button>
+                ) : (
+                  <span className="chat-profile-admin-note">
+                    Удаление группы доступно только администратору системы.
+                  </span>
+                )}
+              </div>
+            ) : null}
+
+            {selectedDialog.type === "group" && groupMemberPanel ? (
+              <div className="group-management-panel">
+                <div className="group-management-head">
+                  <div>
+                    <strong>{groupMemberPanel === "add" ? "Добавить участника" : "Участники"}</strong>
+                    <span>
+                      {selectedDialog.memberCount ?? (groupMembers.length || 1)} участников
+                      {canManageSelectedGroup ? " · вы создатель" : ""}
+                    </span>
+                  </div>
+                  <button type="button" className="icon-button" onClick={() => setGroupMemberPanel(null)} aria-label="Закрыть">
+                    <IconX size={18} stroke={2} />
+                  </button>
+                </div>
+
+                {groupMemberPanel === "add" ? (
+                  <>
+                    <input
+                      type="text"
+                      value={groupMemberSearch}
+                      onChange={(event) => setGroupMemberSearch(event.target.value)}
+                      placeholder="Имя или @id пользователя"
+                      disabled={!canManageSelectedGroup}
+                    />
+                    {!canManageSelectedGroup ? (
+                      <p className="group-management-empty">Добавлять участников может только создатель группы.</p>
+                    ) : groupMemberSearch.trim().length < 2 ? (
+                      <p className="group-management-empty">Введите минимум 2 символа для поиска.</p>
+                    ) : groupMemberCandidates.length === 0 ? (
+                      <p className="group-management-empty">Пользователи не найдены или уже в группе.</p>
+                    ) : (
+                      <div className="group-member-list">
+                        {groupMemberCandidates.map((candidate) => (
+                          <div key={candidate.id} className="group-member-row">
+                            <span className="dialog-avatar">{renderDialogAvatar(initials(candidate.displayName), candidate.id)}</span>
+                            <span className="group-member-copy">
+                              <strong>{renderNameWithBadge(candidate.displayName, Boolean(candidate.verified))}</strong>
+                              <small>{candidate.tag}</small>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void handleAddGroupMember(candidate.id);
+                              }}
+                              disabled={groupMemberActionLoading === candidate.id}
+                            >
+                              Добавить
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {groupMembersLoading ? <p className="group-management-empty">Загружаю участников...</p> : null}
+                    {!groupMembersLoading && groupMembers.length === 0 ? (
+                      <p className="group-management-empty">Участники пока не загружены.</p>
+                    ) : null}
+                    <div className="group-member-list">
+                      {groupMembers.map((member) => {
+                        const isOwner = member.role === "owner";
+                        const canRemove = canManageSelectedGroup && !isOwner;
+                        return (
+                          <div key={member.userId} className="group-member-row">
+                            <span className="dialog-avatar">{renderDialogAvatar(initials(member.displayName), member.userId)}</span>
+                            <span className="group-member-copy">
+                              <strong>{renderNameWithBadge(member.displayName, member.verified)}</strong>
+                              <small>@{member.handle} · {isOwner ? "создатель" : "участник"}</small>
+                            </span>
+                            <button
+                              type="button"
+                              className={canRemove ? "danger" : ""}
+                              onClick={() => {
+                                void handleRemoveGroupMember(member);
+                              }}
+                              disabled={!canRemove || groupMemberActionLoading === member.userId}
+                            >
+                              Удалить
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
               </div>
             ) : null}
 

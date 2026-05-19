@@ -29,6 +29,7 @@ logging:
     org.hibernate.SQL: INFO
 
 psugram:
+  system-admin-user-ids: ${PSUGRAM_SYSTEM_ADMIN_USER_IDS:}
   security:
     password-pepper: ${PSUGRAM_PASSWORD_PEPPER:${PASSWORD_PEPPER:psugram-dev-password-pepper-change-me}}
     token-pepper: ${PSUGRAM_TOKEN_PEPPER:psugram-dev-token-pepper-change-me}
