@@ -2368,7 +2368,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     }
 
     setMessageContextMenu(null);
-    setSelectedMessageId(message.id);
+    setSelectedMessageId(null);
     setForwardDraft({
       sourceDialogId: selectedDialog.id,
       message
@@ -2382,7 +2382,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       text: getDialogSubtitleFromMessage(message)
     });
     setEditingMessageId(null);
-    setSelectedMessageId(message.id);
+    setSelectedMessageId(null);
     setMessageContextMenu(null);
     draftInputRef.current?.focus();
   }
@@ -2396,7 +2396,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
     setEditingMessageId(message.id);
     setReplyDraft(null);
-    setSelectedMessageId(message.id);
+    setSelectedMessageId(null);
     setDraft(message.text);
     setMessageContextMenu(null);
     draftInputRef.current?.focus();
@@ -2440,7 +2440,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             };
           })
         );
-        setSelectedMessageId(message.id);
+        setSelectedMessageId(null);
         setMessageContextMenu(null);
         setUiHint(nextMessage.pinned ? "Сообщение закреплено" : "Сообщение откреплено");
       } catch (error) {
@@ -2469,7 +2469,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         };
       })
     );
-    setSelectedMessageId(message.id);
+    setSelectedMessageId(null);
     setMessageContextMenu(null);
     setUiHint(nextPinned ? "Сообщение закреплено" : "Сообщение откреплено");
   }
@@ -2499,7 +2499,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         setUiHint(error instanceof Error ? error.message : "Не удалось поставить реакцию");
       }
 
-      setSelectedMessageId(messageId);
+      setSelectedMessageId(null);
       setMessageContextMenu(null);
       return;
     }
@@ -2547,7 +2547,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       })
     );
 
-    setSelectedMessageId(messageId);
+    setSelectedMessageId(null);
     setMessageContextMenu(null);
   }
 
@@ -2565,7 +2565,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       setUiHint("Не удалось скопировать текст");
     }
     setMessageContextMenu(null);
-    setSelectedMessageId(message.id);
+    setSelectedMessageId(null);
   }
 
   function handleForwardToDialog(targetDialogId: string) {
