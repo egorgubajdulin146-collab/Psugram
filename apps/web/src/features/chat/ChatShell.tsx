@@ -1,5 +1,20 @@
 import { CSSProperties, ChangeEvent, DragEvent as ReactDragEvent, FormEvent, Fragment, KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, SyntheticEvent, useEffect, useMemo, useRef, useState, WheelEvent } from "react";
 import {
+  Avatar,
+  Badge,
+  Button,
+  Group,
+  Indicator,
+  Modal,
+  Paper,
+  ScrollArea,
+  SegmentedControl,
+  Select,
+  Stack,
+  Text,
+  TextInput
+} from "@mantine/core";
+import {
   IconArrowDown,
   IconArrowLeft,
   IconChecks,
@@ -3984,16 +3999,16 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     return selectedDialog.type === "group" ? "В группе печатают..." : `${selectedDialog.title} печатает...`;
   }
 
-  function renderDialogAvatar(avatarInitials: string, dialogId: string, avatarUrl?: string | null) {
+  function getDialogAvatarUrl(dialogId: string, avatarUrl?: string | null): string | null {
     if (dialogId === SELF_DIALOG_ID && profileAvatarUrl) {
-      return <img src={profileAvatarUrl} alt="Мой аватар" className="avatar-image" />;
+      return profileAvatarUrl;
     }
 
     if (avatarUrl) {
-      return <img src={resolveApiUrl(avatarUrl)} alt="" className="avatar-image" />;
+      return resolveApiUrl(avatarUrl);
     }
 
-    return avatarInitials;
+    return null;
   }
 
   function renderPresenceAvatar(input: {
@@ -4004,21 +4019,35 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     online?: boolean;
     typing?: boolean;
   }) {
-    const presenceClassName = [
-      "avatar-presence-wrap",
-      input.online ? "online" : "",
-      input.typing ? "typing" : ""
-    ].filter(Boolean).join(" ");
+    const avatarUrl = getDialogAvatarUrl(input.dialogId, input.avatarUrl);
+    const showIndicator = Boolean(input.online || input.typing);
 
     return (
-      <span className={presenceClassName}>
-        <span className={input.className}>{renderDialogAvatar(input.initials, input.dialogId, input.avatarUrl)}</span>
-        {input.online || input.typing ? (
-          <span className={input.typing ? "presence-dot typing" : "presence-dot"} aria-hidden="true">
-            {input.typing ? <span /> : null}
-          </span>
-        ) : null}
-      </span>
+      <Indicator
+        className={[
+          "avatar-presence-wrap",
+          input.online ? "online" : "",
+          input.typing ? "typing" : ""
+        ].filter(Boolean).join(" ")}
+        disabled={!showIndicator}
+        inline
+        processing={input.typing}
+        color={input.typing ? "psuBlue.4" : "green.5"}
+        size={input.typing ? 16 : 12}
+        offset={4}
+        position="bottom-end"
+        withBorder
+      >
+        <Avatar
+          className={input.className}
+          src={avatarUrl}
+          radius="xl"
+          color="psuBlue"
+          variant={avatarUrl ? "filled" : "light"}
+        >
+          {input.initials}
+        </Avatar>
+      </Indicator>
     );
   }
 
@@ -4363,9 +4392,11 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 return !q || item.title.toLowerCase().includes(q) || item.subtitle.toLowerCase().includes(q);
               })
               .map((item) => (
-                <button
+                <Paper
                   key={item.id}
-                  type="button"
+                  component="button"
+                  withBorder={false}
+                  radius="md"
                   className="dialog-item"
                   onClick={() => {
                     setSelectedDialogId(item.id);
@@ -4382,7 +4413,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                       <small>{item.type === "group" ? "Группа" : getDialogSubtitle(item)}</small>
                     </span>
                   </span>
-                </button>
+                </Paper>
               ))}
           </div>
         </div>
@@ -4483,9 +4514,11 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 {userSearchLoading ? "Ищу людей..." : userSearchResults.length > 0 ? "Люди" : "Люди не найдены"}
               </span>
               {userSearchResults.map((result) => (
-                <button
+                <Paper
                   key={result.id}
-                  type="button"
+                  component="button"
+                  withBorder={false}
+                  radius="md"
                   className="dialog-item user-search-result"
                   onClick={() => {
                     void handleOpenUserSearchResult(result);
@@ -4507,7 +4540,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                       <small>{result.isOnline ? "онлайн" : "Открыть личный чат"}</small>
                     </span>
                   </span>
-                </button>
+                </Paper>
               ))}
             </div>
           ) : null}
@@ -4519,10 +4552,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           ) : null}
 
           {filteredDialogs.map((item) => (
-            <button
+            <Paper
               key={item.id}
+              component="button"
+              withBorder={false}
+              radius="md"
               className={`dialog-item ${selectedDialog?.id === item.id ? "active" : ""}`}
-              type="button"
               onClick={() => {
                 setSelectedDialogId(item.id);
                 setMobileView("chat");
@@ -4538,8 +4573,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                   <small>{getDialogSubtitle(item)}</small>
                 </span>
               </span>
-              {item.unread > 0 ? <span className="dialog-unread">{item.unread}</span> : null}
-            </button>
+              {item.unread > 0 ? (
+                <Badge className="dialog-unread" color="psuBlue" variant="filled" size="sm">
+                  {item.unread}
+                </Badge>
+              ) : null}
+            </Paper>
           ))}
         </div>
 
@@ -5323,55 +5362,53 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
       </section>
 
-      {createChatOpen ? (
-        <div className="create-chat-backdrop" onClick={() => setCreateChatOpen(false)}>
-          <form className="create-chat-card" onSubmit={handleSubmitCreateChat} onClick={(event) => event.stopPropagation()}>
-            <div className="create-chat-head">
-              <h3>Новый чат</h3>
-              <button type="button" className="icon-button" onClick={() => setCreateChatOpen(false)} aria-label="Закрыть">
-                ✕
-              </button>
-            </div>
+      <Modal
+        opened={createChatOpen}
+        onClose={() => setCreateChatOpen(false)}
+        title="Новый чат"
+        centered
+        radius="md"
+        size="lg"
+        overlayProps={{ backgroundOpacity: 0.62, blur: 10 }}
+        classNames={{ content: "mantine-chat-modal", header: "mantine-chat-modal-head" }}
+      >
+        <form className="create-chat-card mantine-create-chat-card" onSubmit={handleSubmitCreateChat}>
+          <SegmentedControl
+            fullWidth
+            radius="md"
+            value={createChatMode}
+            onChange={(value) => {
+              const nextMode = value as CreateChatMode;
+              setCreateChatMode(nextMode);
+              if (nextMode === "DIRECT") {
+                setCreateChatTitle("");
+                return;
+              }
+              setCreateChatUserQuery("");
+              setCreateChatUserResults([]);
+            }}
+            data={[
+              { label: "Чат", value: "DIRECT" },
+              { label: "Группа", value: "GROUP" }
+            ]}
+          />
 
-            <div className="create-chat-switch" role="tablist" aria-label="Тип чата">
-              <button
-                type="button"
-                className={createChatMode === "DIRECT" ? "active" : ""}
-                onClick={() => {
-                  setCreateChatMode("DIRECT");
-                  setCreateChatTitle("");
-                }}
-              >
-                Чат
-              </button>
-              <button
-                type="button"
-                className={createChatMode === "GROUP" ? "active" : ""}
-                onClick={() => {
-                  setCreateChatMode("GROUP");
-                  setCreateChatUserQuery("");
-                  setCreateChatUserResults([]);
-                }}
-              >
-                Группа
-              </button>
-            </div>
+          {createChatMode === "DIRECT" ? (
+            <Stack gap="sm">
+              <TextInput
+                autoFocus
+                label="Найти человека"
+                leftSection={<IconSearch size={16} stroke={1.8} />}
+                value={createChatUserQuery}
+                onChange={(event) => setCreateChatUserQuery(event.currentTarget.value)}
+                placeholder="Имя или @id пользователя"
+                maxLength={40}
+                radius="md"
+              />
 
-            {createChatMode === "DIRECT" ? (
-              <div className="create-chat-direct">
-                <label className="create-chat-field">
-                  <span>Найти человека</span>
-                  <input
-                    autoFocus
-                    value={createChatUserQuery}
-                    onChange={(event) => setCreateChatUserQuery(event.target.value)}
-                    placeholder="Имя или @id пользователя"
-                    maxLength={40}
-                  />
-                </label>
-
-                <div className="create-chat-user-list">
-                  <span className="create-chat-user-title">
+              <Paper className="create-chat-user-list mantine-create-chat-user-list" withBorder radius="md">
+                <Group justify="space-between" px="xs" py={6}>
+                  <Text size="xs" c="dimmed" fw={700}>
                     {createChatUserLoading
                       ? "Ищу..."
                       : createChatUserQuery.trim().replace(/^@+/, "").length < 2
@@ -5379,74 +5416,89 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                         : createChatUserResults.length > 0
                           ? "Люди"
                           : "Никого не нашёл"}
-                  </span>
-                  {createChatUserResults.map((result) => (
-                    <button
-                      key={result.id}
-                      type="button"
-                      className="create-chat-user-row"
-                      onClick={() => {
-                        void handleOpenCreateChatUser(result);
-                      }}
-                      disabled={createChatUserOpeningId === result.id}
-                    >
-                      {renderPresenceAvatar({
-                        className: "dialog-avatar",
-                        initials: initials(result.displayName),
-                        dialogId: result.id,
-                        avatarUrl: result.avatarUrl,
-                        online: result.isOnline
-                      })}
-                      <span>
-                        <strong>{renderNameWithBadge(result.displayName, Boolean(result.verified))}</strong>
-                        <small>{result.tag} · {result.isOnline ? "онлайн" : "не в сети"}</small>
-                      </span>
-                      <b>{createChatUserOpeningId === result.id ? "..." : "Открыть"}</b>
-                    </button>
-                  ))}
-                </div>
-              </div>
+                  </Text>
+                  {createChatUserResults.length > 0 ? (
+                    <Badge variant="light" color="psuBlue" size="sm">{createChatUserResults.length}</Badge>
+                  ) : null}
+                </Group>
+                <ScrollArea.Autosize mah={300} offsetScrollbars>
+                  <Stack gap={4}>
+                    {createChatUserResults.map((result) => (
+                      <Button
+                        key={result.id}
+                        type="button"
+                        className="create-chat-user-row mantine-create-chat-user-row"
+                        variant="subtle"
+                        color="gray"
+                        justify="space-between"
+                        fullWidth
+                        radius="md"
+                        loading={createChatUserOpeningId === result.id}
+                        onClick={() => {
+                          void handleOpenCreateChatUser(result);
+                        }}
+                        leftSection={renderPresenceAvatar({
+                          className: "dialog-avatar",
+                          initials: initials(result.displayName),
+                          dialogId: result.id,
+                          avatarUrl: result.avatarUrl,
+                          online: result.isOnline
+                        })}
+                        rightSection={<Text size="xs" c="psuBlue.3" fw={800}>Открыть</Text>}
+                      >
+                        <Stack gap={1} align="flex-start" className="create-chat-user-copy">
+                          <Text size="sm" fw={800} truncate="end">
+                            {result.displayName}
+                          </Text>
+                          <Text size="xs" c="dimmed" truncate="end">
+                            {result.tag} · {result.isOnline ? "онлайн" : "не в сети"}
+                          </Text>
+                        </Stack>
+                      </Button>
+                    ))}
+                  </Stack>
+                </ScrollArea.Autosize>
+              </Paper>
+            </Stack>
+          ) : (
+            <TextInput
+              autoFocus
+              label="Название группы"
+              value={createChatTitle}
+              onChange={(event) => setCreateChatTitle(event.currentTarget.value)}
+              placeholder="Например: ПГУ 2 курс"
+              maxLength={40}
+              radius="md"
+            />
+          )}
+
+          <Select
+            label="Папка"
+            value={createChatFolderId}
+            onChange={(value) => setCreateChatFolderId(value ?? "personal")}
+            data={folders.map((folder) => ({
+              value: folder.id,
+              label: folder.name
+            }))}
+            radius="md"
+          />
+
+          <Group justify="space-between" gap="sm">
+            <Button type="button" variant="default" radius="md" onClick={() => setCreateChatOpen(false)}>
+              Отмена
+            </Button>
+            {createChatMode === "GROUP" ? (
+              <Button type="submit" radius="md" loading={createChatSubmitting} disabled={createChatTitle.trim().length < 2}>
+                Создать
+              </Button>
             ) : (
-              <label className="create-chat-field">
-                <span>Название группы</span>
-                <input
-                  autoFocus
-                  value={createChatTitle}
-                  onChange={(event) => setCreateChatTitle(event.target.value)}
-                  placeholder="Например: ПГУ 2 курс"
-                  maxLength={40}
-                />
-              </label>
+              <Button type="button" variant="light" radius="md" disabled>
+                Выберите человека
+              </Button>
             )}
-
-            <label className="create-chat-field">
-              <span>Папка</span>
-              <select value={createChatFolderId} onChange={(event) => setCreateChatFolderId(event.target.value)}>
-                {folders.map((folder) => (
-                  <option key={folder.id} value={folder.id}>
-                    {folder.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <div className="create-chat-actions">
-              <button type="button" onClick={() => setCreateChatOpen(false)}>
-                Отмена
-              </button>
-              {createChatMode === "GROUP" ? (
-                <button type="submit" disabled={createChatSubmitting || createChatTitle.trim().length < 2}>
-                  {createChatSubmitting ? "Создаю..." : "Создать"}
-                </button>
-              ) : (
-                <button type="button" disabled>
-                  Выберите человека
-                </button>
-              )}
-            </div>
-          </form>
-        </div>
-      ) : null}
+          </Group>
+        </form>
+      </Modal>
 
       <input
         ref={avatarInputRef}
