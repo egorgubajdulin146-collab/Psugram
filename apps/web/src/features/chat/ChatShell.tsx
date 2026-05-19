@@ -5969,6 +5969,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 <TextInput
                   label="ID"
                   leftSection={<Text size="sm" c="psuBlue.3" fw={800}>@</Text>}
+                  leftSectionWidth={42}
                   value={profileDraftHandle}
                   onChange={(event) => setProfileDraftHandle(event.currentTarget.value)}
                   minLength={3}
@@ -6050,6 +6051,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             <TextInput
               label="ID"
               leftSection={<Text size="sm" c="psuBlue.3" fw={800}>@</Text>}
+              leftSectionWidth={42}
               value={normalizeHandle(profileModalDialog?.title ?? "") || "psu_user"}
               readOnly
               radius="md"

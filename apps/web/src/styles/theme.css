@@ -52,16 +52,16 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --line: rgba(30, 40, 55, 0.2);
-  --line-soft: rgba(30, 40, 55, 0.12);
-  --card-strong: #ffffff;
-  --surface-soft: #ffffff;
-  --tool-button-bg: #f6f8fb;
-  --status-panel-bg: #f7f9fc;
-  --list-bg: #ffffff;
-  --chat-bg: #ffffff;
-  --text-main: #111111;
-  --text-subtle: #4f5968;
+  --line: rgba(45, 127, 185, 0.24);
+  --line-soft: rgba(45, 127, 185, 0.14);
+  --card-strong: linear-gradient(165deg, rgba(244, 250, 255, 0.96), rgba(223, 243, 255, 0.92));
+  --surface-soft: rgba(231, 246, 255, 0.74);
+  --tool-button-bg: rgba(214, 238, 255, 0.68);
+  --status-panel-bg: rgba(226, 243, 255, 0.78);
+  --list-bg: rgba(239, 249, 255, 0.72);
+  --chat-bg: rgba(235, 247, 255, 0.74);
+  --text-main: #0d2539;
+  --text-subtle: #527083;
   --accent: #1b8edb;
   --accent-strong: #37ace8;
   --accent-soft: rgba(27, 142, 219, 0.26);
@@ -73,8 +73,8 @@
   --active-row-bg: rgba(45, 118, 190, 0.22);
   --avatar-bg: #dce7f8;
   --avatar-text: #23354f;
-  --hint-bg: #eef3f9;
-  --bubble-incoming-bg: #f0f2f5;
+  --hint-bg: rgba(216, 238, 255, 0.78);
+  --bubble-incoming-bg: rgba(231, 243, 252, 0.92);
   --bubble-incoming-border: rgba(20, 30, 45, 0.06);
   --bubble-outgoing-bg: #2f8fe7;
   --bubble-outgoing-border: rgba(25, 85, 150, 0.12);
@@ -84,8 +84,8 @@
   --reply-chip-bg: rgba(28, 48, 77, 0.06);
   --context-menu-bg: #ffffff;
   --context-menu-hover: rgba(35, 114, 168, 0.08);
-  --pinned-strip-bg: #f7fbff;
-  --pin-mark-bg: #e8f3ff;
+  --pinned-strip-bg: rgba(235, 248, 255, 0.9);
+  --pin-mark-bg: rgba(217, 239, 255, 0.92);
   --reaction-bg: rgba(30, 75, 120, 0.08);
   --reaction-active-bg: rgba(27, 142, 219, 0.2);
   --file-icon-bg: #e8f2ff;
@@ -94,10 +94,25 @@
   --voice-wave-bg: #8290a2;
   --voice-muted-text: #647084;
   --video-dot-bg: #d4e4f7;
-  --send-button-bg: #dcecff;
-  --input-focus-bg: #f4f8ff;
-  --profile-banner: linear-gradient(120deg, #dce8fb, #e7edf8);
-  --app-background: #ffffff;
+  --send-button-bg: rgba(193, 228, 255, 0.82);
+  --input-focus-bg: rgba(210, 237, 255, 0.45);
+  --profile-banner: linear-gradient(120deg, rgba(187, 226, 255, 0.82), rgba(214, 238, 255, 0.74));
+  --app-background: radial-gradient(circle at 12% 10%, rgba(98, 196, 255, 0.18) 0%, transparent 30%),
+    linear-gradient(160deg, #f8fcff 0%, #eaf7ff 52%, #f6fbff 100%);
+  --mantine-color-body: rgba(240, 249, 255, 0.88);
+  --mantine-color-text: #0d2539;
+  --mantine-color-dark-9: #dff2ff;
+  --mantine-color-dark-8: #d7ecfb;
+  --mantine-color-dark-7: #cde7f8;
+  --mantine-color-dark-6: #bfe0f4;
+  --mantine-color-dark-5: #98c4df;
+  --mantine-color-dark-4: #638aa2;
+  --mantine-color-gray-0: #f7fcff;
+  --mantine-color-gray-1: #edf8ff;
+  --mantine-color-gray-2: #dff0fb;
+  --mantine-color-gray-3: #c9e3f3;
+  --mantine-color-gray-6: #527083;
+  --mantine-color-gray-7: #38596f;
 }
 
 * {

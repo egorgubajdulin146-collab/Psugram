@@ -3032,21 +3032,6 @@
   gap: 10px;
 }
 
-.profile-modal-form label {
-  display: grid;
-  gap: 6px;
-  color: var(--text-subtle);
-}
-
-.profile-modal-form input {
-  inline-size: 100%;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface-soft);
-  color: var(--text-main);
-  padding: 10px 12px;
-}
-
 .verification-note {
   margin: -2px 0 4px;
   color: var(--text-subtle);
@@ -3146,6 +3131,57 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+:root[data-theme="light"] .mantine-chat-modal {
+  background: var(--card-strong);
+  color: var(--text-main);
+  backdrop-filter: blur(18px);
+}
+
+:root[data-theme="light"] .mantine-chat-modal-head {
+  background: rgba(239, 249, 255, 0.58);
+}
+
+:root[data-theme="light"] .mantine-SegmentedControl-root {
+  border: 1px solid var(--line-soft);
+  background: rgba(207, 232, 248, 0.72);
+}
+
+:root[data-theme="light"] .mantine-SegmentedControl-indicator {
+  border: 1px solid rgba(45, 142, 210, 0.16);
+  background: rgba(248, 253, 255, 0.78);
+  box-shadow: 0 8px 18px rgba(58, 139, 196, 0.12);
+}
+
+:root[data-theme="light"] .mantine-SegmentedControl-label {
+  color: #4c7087;
+}
+
+:root[data-theme="light"] .mantine-SegmentedControl-label[data-active] {
+  color: #12334a;
+}
+
+:root[data-theme="light"] .mantine-Input-input {
+  border-color: var(--line);
+  background: rgba(242, 250, 255, 0.76);
+  color: var(--text-main);
+}
+
+:root[data-theme="light"] .mantine-Input-input:focus,
+:root[data-theme="light"] .mantine-Input-input:focus-within {
+  border-color: var(--accent-soft);
+  background: rgba(247, 252, 255, 0.9);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+:root[data-theme="light"] .mantine-Input-section {
+  color: var(--accent);
+}
+
+:root[data-theme="light"] .mantine-Button-root[data-variant="light"] {
+  background: rgba(198, 232, 255, 0.68);
+  color: #1681c7;
 }
 
 .forward-modal-card {
