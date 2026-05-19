@@ -26,7 +26,7 @@ public class UsersService {
 
   @Transactional(readOnly = true)
   public List<SearchUserDto> search(UserAccount currentUser, String query) {
-    String q = query == null ? "" : query.trim();
+    String q = query == null ? "" : query.trim().replaceAll("^@+", "");
     if (q.length() < 2) {
       return List.of();
     }

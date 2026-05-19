@@ -122,7 +122,7 @@ public class ChatService {
   @Transactional(readOnly = true)
   public List<SearchUserDto> searchGroupMemberCandidates(String chatId, UserAccount user, String query) {
     ChatDialog chat = requireGroupOwnerChat(chatId, user);
-    String q = query == null ? "" : query.trim();
+    String q = query == null ? "" : query.trim().replaceAll("^@+", "");
     if (q.length() < 2) {
       return List.of();
     }

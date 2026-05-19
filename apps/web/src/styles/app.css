@@ -2859,7 +2859,7 @@
 }
 
 .create-chat-card {
-  inline-size: min(430px, 100%);
+  inline-size: min(500px, 100%);
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--card-strong);
@@ -2927,6 +2927,84 @@
   outline: none;
   border-color: var(--accent-soft);
   box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.create-chat-direct {
+  display: grid;
+  gap: 10px;
+}
+
+.create-chat-user-list {
+  min-block-size: 132px;
+  max-block-size: min(340px, 42vh);
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--surface-soft);
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  padding: 6px;
+}
+
+.create-chat-user-title {
+  padding: 6px 8px 8px;
+  color: var(--text-subtle);
+  font-size: 0.82rem;
+}
+
+.create-chat-user-row {
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-main);
+  padding: 8px;
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  cursor: pointer;
+}
+
+.create-chat-user-row:hover:not(:disabled) {
+  border-color: var(--line-soft);
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.create-chat-user-row:disabled {
+  opacity: 0.62;
+  cursor: wait;
+}
+
+.create-chat-user-row .dialog-avatar {
+  inline-size: 44px;
+  block-size: 44px;
+  flex-basis: 44px;
+  font-size: 0.9rem;
+}
+
+.create-chat-user-row span:not(.avatar-presence-wrap):not(.dialog-avatar):not(.presence-dot) {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.create-chat-user-row strong,
+.create-chat-user-row small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.create-chat-user-row small {
+  color: var(--text-subtle);
+  font-size: 0.8rem;
+}
+
+.create-chat-user-row b {
+  color: var(--accent-strong);
+  font-size: 0.82rem;
 }
 
 .create-chat-actions {

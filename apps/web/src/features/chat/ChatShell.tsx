@@ -1095,6 +1095,10 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [createChatTitle, setCreateChatTitle] = useState("");
   const [createChatFolderId, setCreateChatFolderId] = useState(initialActiveFolderId);
   const [createChatSubmitting, setCreateChatSubmitting] = useState(false);
+  const [createChatUserQuery, setCreateChatUserQuery] = useState("");
+  const [createChatUserResults, setCreateChatUserResults] = useState<SearchUser[]>([]);
+  const [createChatUserLoading, setCreateChatUserLoading] = useState(false);
+  const [createChatUserOpeningId, setCreateChatUserOpeningId] = useState<string | null>(null);
   const [groupMemberPanel, setGroupMemberPanel] = useState<"members" | "add" | null>(null);
   const [groupMembers, setGroupMembers] = useState<BackendChatMember[]>([]);
   const [groupMemberCandidates, setGroupMemberCandidates] = useState<SearchUser[]>([]);
@@ -1636,6 +1640,50 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       window.clearTimeout(timeout);
     };
   }, [search, token]);
+
+  useEffect(() => {
+    if (!createChatOpen || createChatMode !== "DIRECT") {
+      setCreateChatUserResults([]);
+      setCreateChatUserLoading(false);
+      return;
+    }
+
+    const query = createChatUserQuery.trim();
+    if (query.replace(/^@+/, "").length < 2) {
+      setCreateChatUserResults([]);
+      setCreateChatUserLoading(false);
+      return;
+    }
+
+    let active = true;
+    setCreateChatUserLoading(true);
+
+    async function findUsersForNewChat() {
+      try {
+        const result = await searchUsers(token, query);
+        if (active) {
+          setCreateChatUserResults(result.users);
+        }
+      } catch {
+        if (active) {
+          setCreateChatUserResults([]);
+        }
+      } finally {
+        if (active) {
+          setCreateChatUserLoading(false);
+        }
+      }
+    }
+
+    const timeout = window.setTimeout(() => {
+      void findUsersForNewChat();
+    }, 220);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, [createChatMode, createChatOpen, createChatUserQuery, token]);
 
   useEffect(() => {
     localStorage.setItem(
@@ -2633,8 +2681,11 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   }
 
   async function handleCreateChat() {
-    setCreateChatMode("GROUP");
+    setCreateChatMode("DIRECT");
     setCreateChatTitle("");
+    setCreateChatUserQuery("");
+    setCreateChatUserResults([]);
+    setCreateChatUserOpeningId(null);
     setCreateChatFolderId(folders.some((folder) => folder.id === activeFolderId) ? activeFolderId : "personal");
     setCreateChatOpen(true);
     setMobileView("chats");
@@ -2642,6 +2693,16 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
   async function handleSubmitCreateChat(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
+    if (createChatMode === "DIRECT") {
+      if (createChatUserResults.length === 1) {
+        await handleOpenCreateChatUser(createChatUserResults[0]);
+        return;
+      }
+
+      setUiHint("Выберите пользователя из списка");
+      return;
+    }
+
     const title = createChatTitle.trim().slice(0, 40);
     if (title.length < 2) {
       setUiHint("Название должно быть минимум 2 символа");
@@ -2688,6 +2749,31 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       setUiHint(`Чат с ${result.displayName} открыт`);
     } catch (error) {
       setUiHint(error instanceof Error ? error.message : "Не удалось открыть чат");
+    }
+  }
+
+  async function handleOpenCreateChatUser(result: SearchUser) {
+    setCreateChatUserOpeningId(result.id);
+    try {
+      const chat = await openBackendDirectChat(token, result.id);
+      const nextDialog = {
+        ...backendChatToDialog(chat),
+        folderId: folders.some((folder) => folder.id === createChatFolderId) ? createChatFolderId : "personal"
+      };
+      setDialogs((prev) => [nextDialog, ...prev.filter((dialog) => dialog.id !== nextDialog.id)]);
+      setSelectedDialogId(nextDialog.id);
+      setActiveFolderId(nextDialog.folderId);
+      setSearch("");
+      setUserSearchResults([]);
+      setCreateChatOpen(false);
+      setCreateChatUserQuery("");
+      setCreateChatUserResults([]);
+      setMobileView("chat");
+      setUiHint(`Чат с ${result.displayName} открыт`);
+    } catch (error) {
+      setUiHint(error instanceof Error ? error.message : "Не удалось открыть чат");
+    } finally {
+      setCreateChatUserOpeningId(null);
     }
   }
 
@@ -5251,29 +5337,87 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               <button
                 type="button"
                 className={createChatMode === "DIRECT" ? "active" : ""}
-                onClick={() => setCreateChatMode("DIRECT")}
+                onClick={() => {
+                  setCreateChatMode("DIRECT");
+                  setCreateChatTitle("");
+                }}
               >
                 Чат
               </button>
               <button
                 type="button"
                 className={createChatMode === "GROUP" ? "active" : ""}
-                onClick={() => setCreateChatMode("GROUP")}
+                onClick={() => {
+                  setCreateChatMode("GROUP");
+                  setCreateChatUserQuery("");
+                  setCreateChatUserResults([]);
+                }}
               >
                 Группа
               </button>
             </div>
 
-            <label className="create-chat-field">
-              <span>{createChatMode === "GROUP" ? "Название группы" : "Название чата"}</span>
-              <input
-                autoFocus
-                value={createChatTitle}
-                onChange={(event) => setCreateChatTitle(event.target.value)}
-                placeholder={createChatMode === "GROUP" ? "Например: ПГУ 2 курс" : "Например: Заметки проекта"}
-                maxLength={40}
-              />
-            </label>
+            {createChatMode === "DIRECT" ? (
+              <div className="create-chat-direct">
+                <label className="create-chat-field">
+                  <span>Найти человека</span>
+                  <input
+                    autoFocus
+                    value={createChatUserQuery}
+                    onChange={(event) => setCreateChatUserQuery(event.target.value)}
+                    placeholder="Имя или @id пользователя"
+                    maxLength={40}
+                  />
+                </label>
+
+                <div className="create-chat-user-list">
+                  <span className="create-chat-user-title">
+                    {createChatUserLoading
+                      ? "Ищу..."
+                      : createChatUserQuery.trim().replace(/^@+/, "").length < 2
+                        ? "Введите минимум 2 символа"
+                        : createChatUserResults.length > 0
+                          ? "Люди"
+                          : "Никого не нашёл"}
+                  </span>
+                  {createChatUserResults.map((result) => (
+                    <button
+                      key={result.id}
+                      type="button"
+                      className="create-chat-user-row"
+                      onClick={() => {
+                        void handleOpenCreateChatUser(result);
+                      }}
+                      disabled={createChatUserOpeningId === result.id}
+                    >
+                      {renderPresenceAvatar({
+                        className: "dialog-avatar",
+                        initials: initials(result.displayName),
+                        dialogId: result.id,
+                        avatarUrl: result.avatarUrl,
+                        online: result.isOnline
+                      })}
+                      <span>
+                        <strong>{renderNameWithBadge(result.displayName, Boolean(result.verified))}</strong>
+                        <small>{result.tag} · {result.isOnline ? "онлайн" : "не в сети"}</small>
+                      </span>
+                      <b>{createChatUserOpeningId === result.id ? "..." : "Открыть"}</b>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <label className="create-chat-field">
+                <span>Название группы</span>
+                <input
+                  autoFocus
+                  value={createChatTitle}
+                  onChange={(event) => setCreateChatTitle(event.target.value)}
+                  placeholder="Например: ПГУ 2 курс"
+                  maxLength={40}
+                />
+              </label>
+            )}
 
             <label className="create-chat-field">
               <span>Папка</span>
@@ -5290,9 +5434,15 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               <button type="button" onClick={() => setCreateChatOpen(false)}>
                 Отмена
               </button>
-              <button type="submit" disabled={createChatSubmitting || createChatTitle.trim().length < 2}>
-                {createChatSubmitting ? "Создаю..." : "Создать"}
-              </button>
+              {createChatMode === "GROUP" ? (
+                <button type="submit" disabled={createChatSubmitting || createChatTitle.trim().length < 2}>
+                  {createChatSubmitting ? "Создаю..." : "Создать"}
+                </button>
+              ) : (
+                <button type="button" disabled>
+                  Выберите человека
+                </button>
+              )}
             </div>
           </form>
         </div>
