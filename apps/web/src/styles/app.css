@@ -614,6 +614,7 @@
 }
 
 .current-user-box {
+  min-width: 0;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface-soft);
@@ -624,6 +625,12 @@
   cursor: pointer;
   color: inherit;
   text-align: left;
+}
+
+.current-user-box > span {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
 }
 
 .current-user-panel {
@@ -642,10 +649,22 @@
 .current-user-box strong,
 .current-user-box small {
   display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .current-user-box small {
   color: var(--text-subtle);
+}
+
+.current-user-box .name-with-badge,
+.current-user-box .name-with-badge span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chat-composite {
