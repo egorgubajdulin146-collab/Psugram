@@ -92,7 +92,7 @@ export type DmSummary = {
   } | null;
 };
 
-export type DmCallSignalType = "offer" | "answer" | "ice-candidate" | "hangup" | "decline" | "ringing";
+export type DmCallSignalType = "offer" | "answer" | "ice-candidate" | "hangup" | "decline" | "ringing" | "unavailable";
 
 export type DmCallIceCandidate = {
   candidate: string;

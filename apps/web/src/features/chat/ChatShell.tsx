@@ -54,6 +54,7 @@ import {
   deleteBackendGroup,
   deleteBackendMessage,
   editBackendMessage,
+  getCallIceServers,
   listBackendChats,
   listBackendMessages,
   listGroupMembers,
@@ -212,7 +213,7 @@ const CUSTOM_STICKERS_KEY_PREFIX = "psugram_custom_stickers_v1";
 const SELF_DIALOG_ID = "dm-self";
 const CUSTOM_STICKER_MAX_BYTES = 1024 * 1024;
 const VIDEO_NOTE_SOFT_LIMIT_SECONDS = 60;
-const CALL_ICE_SERVERS: RTCIceServer[] = [
+const FALLBACK_CALL_ICE_SERVERS: RTCIceServer[] = [
   { urls: "stun:stun.l.google.com:19302" },
   { urls: "stun:stun1.l.google.com:19302" }
 ];
@@ -2915,11 +2916,28 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     return `call-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   }
 
+  async function loadCallIceServers(): Promise<RTCIceServer[]> {
+    try {
+      const result = await getCallIceServers(token);
+      const iceServers = result.iceServers
+        .filter((server) => Array.isArray(server.urls) && server.urls.length > 0)
+        .map((server) => ({
+          urls: server.urls,
+          username: server.username ?? undefined,
+          credential: server.credential ?? undefined
+        }));
+
+      return iceServers.length > 0 ? iceServers : FALLBACK_CALL_ICE_SERVERS;
+    } catch {
+      return FALLBACK_CALL_ICE_SERVERS;
+    }
+  }
+
   function sendCallSignal(
     dmId: string,
     toUserId: string,
     callId: string,
-    signalType: "offer" | "answer" | "ice-candidate" | "hangup" | "decline" | "ringing",
+    signalType: "offer" | "answer" | "ice-candidate" | "hangup" | "decline" | "ringing" | "unavailable",
     payload: { sdp?: string; candidate?: DmCallIceCandidate } = {}
   ): boolean {
     const socket = realtimeSocketRef.current;
@@ -3000,11 +3018,16 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     setActiveCall(null);
   }
 
-  function createCallPeerConnection(dmId: string, callId: string, peerUserId: string): RTCPeerConnection {
+  function createCallPeerConnection(
+    dmId: string,
+    callId: string,
+    peerUserId: string,
+    iceServers: RTCIceServer[]
+  ): RTCPeerConnection {
     callPeerRef.current?.close();
     pendingCallIceRef.current = [];
 
-    const peer = new RTCPeerConnection({ iceServers: CALL_ICE_SERVERS });
+    const peer = new RTCPeerConnection({ iceServers });
     callPeerRef.current = peer;
 
     peer.onicecandidate = (event) => {
@@ -3109,6 +3132,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       return;
     }
 
+    if (event.signalType === "unavailable") {
+      setUiHint("Собеседник не в сети или не подключён к realtime");
+      cleanupCall(false);
+      return;
+    }
+
     if (event.signalType === "hangup") {
       setUiHint("Звонок завершён");
       cleanupCall(false);
@@ -3148,13 +3177,17 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       callStreamRef.current = stream;
-      const peer = createCallPeerConnection(offer.dmId, offer.callId, offer.fromUserId);
+      const iceServers = await loadCallIceServers();
+      const peer = createCallPeerConnection(offer.dmId, offer.callId, offer.fromUserId, iceServers);
       stream.getTracks().forEach((track) => peer.addTrack(track, stream));
       await peer.setRemoteDescription({ type: "offer", sdp: offer.sdp ?? "" });
       await addQueuedCallIce(peer);
       const answer = await peer.createAnswer();
       await peer.setLocalDescription(answer);
-      sendCallSignal(offer.dmId, offer.fromUserId, offer.callId, "answer", { sdp: answer.sdp ?? "" });
+      if (!sendCallSignal(offer.dmId, offer.fromUserId, offer.callId, "answer", { sdp: answer.sdp ?? "" })) {
+        cleanupCall(false);
+        return;
+      }
       pendingIncomingOfferRef.current = null;
       setActiveCall({
         ...current,
@@ -3198,7 +3231,8 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       const callId = createCallId();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       callStreamRef.current = stream;
-      const peer = createCallPeerConnection(dmId, callId, peerUserId);
+      const iceServers = await loadCallIceServers();
+      const peer = createCallPeerConnection(dmId, callId, peerUserId, iceServers);
       stream.getTracks().forEach((track) => peer.addTrack(track, stream));
 
       setActiveCall({
@@ -3214,7 +3248,9 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
       const offer = await peer.createOffer();
       await peer.setLocalDescription(offer);
-      sendCallSignal(dmId, peerUserId, callId, "offer", { sdp: offer.sdp ?? "" });
+      if (!sendCallSignal(dmId, peerUserId, callId, "offer", { sdp: offer.sdp ?? "" })) {
+        cleanupCall(false);
+      }
     } catch (error) {
       cleanupCall(false);
       setUiHint(getCallMediaErrorHint(error));

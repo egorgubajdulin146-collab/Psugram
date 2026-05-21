@@ -38,3 +38,10 @@ psugram:
   uploads:
     avatars-dir: ./data/avatars
     message-attachments-dir: ./data/message-attachments
+  calls:
+    stun-urls: ${PSUGRAM_CALL_STUN_URLS:stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302}
+    turn-urls: ${PSUGRAM_CALL_TURN_URLS:}
+    turn-username: ${PSUGRAM_CALL_TURN_USERNAME:}
+    turn-credential: ${PSUGRAM_CALL_TURN_CREDENTIAL:}
+    turn-shared-secret: ${PSUGRAM_CALL_TURN_SHARED_SECRET:}
+    turn-ttl-seconds: ${PSUGRAM_CALL_TURN_TTL_SECONDS:3600}

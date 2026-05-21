@@ -144,6 +144,19 @@ public class RealtimeHub {
     }
     event.put("at", Instant.now().toString());
 
+    if (!isUserOnline(toUserId)) {
+      Map<String, Object> unavailable = new LinkedHashMap<>();
+      unavailable.put("type", "dm.call.signal");
+      unavailable.put("dmId", chatId);
+      unavailable.put("callId", callId);
+      unavailable.put("signalType", "unavailable");
+      unavailable.put("fromUserId", toUserId);
+      unavailable.put("toUserId", actorUserId);
+      unavailable.put("at", Instant.now().toString());
+      broadcast(List.of(actorUserId), unavailable);
+      return;
+    }
+
     broadcast(List.of(toUserId), event);
   }
 

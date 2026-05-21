@@ -103,6 +103,12 @@ export type BackendMessage = {
   mine: boolean;
 };
 
+export type CallIceServer = {
+  urls: string[];
+  username?: string | null;
+  credential?: string | null;
+};
+
 function buildApiUrl(path: string): string {
   return `${API_BASE}${path}`;
 }
@@ -914,6 +920,10 @@ export function searchGifs(token: string, query: string) {
   return request<TenorSearchResult>(`/api/system/gifs/search?q=${q}`, {
     token
   });
+}
+
+export function getCallIceServers(token: string) {
+  return request<{ iceServers: CallIceServer[] }>("/api/system/calls/ice-servers", { token });
 }
 
 export function getLinkPreview(token: string, url: string) {
