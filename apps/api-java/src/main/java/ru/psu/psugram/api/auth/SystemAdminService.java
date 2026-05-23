@@ -15,7 +15,7 @@ public class SystemAdminService {
 
   public SystemAdminService(
     @Value("${psugram.system-admin-user-ids:}") String systemAdminUserIds,
-    @Value("${psugram.system-admin-handles:admin}") String systemAdminHandles
+    @Value("${psugram.system-admin-handles:psuadm7q9x2k4v8r}") String systemAdminHandles
   ) {
     this.adminUserIds = parseList(systemAdminUserIds);
     this.adminHandles = parseList(systemAdminHandles).stream()
