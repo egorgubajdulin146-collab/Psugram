@@ -116,6 +116,7 @@ export type AdminMe = {
 export type AdminOverview = {
   users: number;
   verifiedUsers: number;
+  bannedUsers: number;
   chats: number;
   groups: number;
   directChats: number;
@@ -129,6 +130,7 @@ export type AdminUser = {
   handle: string;
   avatarUrl: string | null;
   verified: boolean;
+  banned: boolean;
   createdAt: string;
 };
 
@@ -385,6 +387,14 @@ export function setAdminUserVerified(token: string, userId: string, verified: bo
     method: "PATCH",
     token,
     body: { verified }
+  });
+}
+
+export function setAdminUserBanned(token: string, userId: string, banned: boolean) {
+  return request<AdminUser>(`/api/admin/users/${userId}/ban`, {
+    method: "PATCH",
+    token,
+    body: { banned }
   });
 }
 

@@ -22,6 +22,8 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, String
 
   long countByVerifiedTrue();
 
+  long countByBannedTrue();
+
   @Query("""
     select u from UserAccount u
     where u.id <> :currentUserId

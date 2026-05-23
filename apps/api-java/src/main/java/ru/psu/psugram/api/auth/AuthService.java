@@ -50,6 +50,7 @@ public class AuthService {
     UserAccount user = users.findByPhone(phone)
       .or(() -> users.findByStoredPhone(phone))
       .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Неверный телефон или пароль"));
+    ensureActive(user);
 
     boolean passwordMatches = passwordSecurity.matches(request.password(), user.getPasswordHash());
     if (!passwordMatches && passwordSecurity.matchesLegacyWithoutPepper(request.password(), user.getPasswordHash())) {
@@ -69,15 +70,23 @@ public class AuthService {
 
   public UserAccount requireUser(String authorizationHeader) {
     String token = extractBearerToken(authorizationHeader);
-    return tokens.findByTokenHash(tokenSecurity.hashToken(token))
+    UserAccount user = tokens.findByTokenHash(tokenSecurity.hashToken(token))
       .map(AuthToken::getUser)
       .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Нужна авторизация"));
+    ensureActive(user);
+    return user;
   }
 
   private AuthResponse issueToken(UserAccount user) {
     String rawToken = tokenSecurity.generateToken();
     tokens.save(new AuthToken(user, rawToken, tokenSecurity.hashToken(rawToken)));
     return new AuthResponse(rawToken, UserDto.from(user));
+  }
+
+  private void ensureActive(UserAccount user) {
+    if (user.isBanned()) {
+      throw new ApiException(HttpStatus.FORBIDDEN, "Аккаунт заблокирован администратором");
+    }
   }
 
   private String extractBearerToken(String header) {

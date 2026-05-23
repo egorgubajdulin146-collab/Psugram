@@ -54,6 +54,16 @@ public class AdminController {
     return adminService.setUserVerified(user, userId, request.verified());
   }
 
+  @PatchMapping("/users/{userId}/ban")
+  public AdminUserDto setUserBanned(
+    @RequestHeader(name = "Authorization", required = false) String authorization,
+    @PathVariable String userId,
+    @RequestBody AdminBanUserRequest request
+  ) {
+    UserAccount user = authService.requireUser(authorization);
+    return adminService.setUserBanned(user, userId, request.banned());
+  }
+
   @GetMapping("/chats")
   public List<AdminChatDto> chats(@RequestHeader(name = "Authorization", required = false) String authorization) {
     return adminService.chats(authService.requireUser(authorization));

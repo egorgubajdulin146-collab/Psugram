@@ -16,6 +16,7 @@ public record UserDto(
   OffsetDateTime createdAt,
   OffsetDateTime lastSeenAt,
   boolean verified,
+  boolean banned,
   String studentTicket
 ) {
   public static UserDto from(UserAccount user) {
@@ -33,6 +34,7 @@ public record UserDto(
       user.getCreatedAt(),
       null,
       user.isVerified(),
+      user.isBanned(),
       user.getStudentTicket()
     );
   }

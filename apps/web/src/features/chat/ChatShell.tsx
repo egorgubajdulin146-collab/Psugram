@@ -75,6 +75,7 @@ import {
   searchGroupMemberCandidates,
   searchUsers,
   sendBackendMessage,
+  setAdminUserBanned,
   setAdminUserVerified,
   toggleBackendMessagePin,
   toggleBackendMessageReaction,
@@ -4022,6 +4023,27 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     }
   }
 
+  async function handleAdminBan(userId: string, banned: boolean) {
+    setAdminActionLoading(`ban:${userId}`);
+    try {
+      const nextUser = await setAdminUserBanned(token, userId, banned);
+      setAdminUsers((items) => items.map((item) => (item.id === nextUser.id ? nextUser : item)));
+      setAdminOverview((current) =>
+        current
+          ? {
+              ...current,
+              bannedUsers: Math.max(0, current.bannedUsers + (banned ? 1 : -1))
+            }
+          : current
+      );
+      setUiHint(banned ? "Аккаунт заблокирован" : "Аккаунт разблокирован");
+    } catch (error) {
+      setUiHint(error instanceof Error ? error.message : "Не удалось изменить бан");
+    } finally {
+      setAdminActionLoading(null);
+    }
+  }
+
   async function handleAdminDeleteGroup(groupId: string, title: string) {
     setAdminActionLoading(`delete:${groupId}`);
     try {
@@ -4621,6 +4643,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     ? [
         { label: "Пользователи", value: adminOverview.users },
         { label: "С галочкой", value: adminOverview.verifiedUsers },
+        { label: "В бане", value: adminOverview.bannedUsers },
         { label: "Группы", value: adminOverview.groups },
         { label: "Личные чаты", value: adminOverview.directChats },
         { label: "Сообщения", value: adminOverview.messages },
@@ -6298,6 +6321,9 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                       <Badge variant="light" color={item.verified ? "psuBlue" : "gray"}>
                         {item.verified ? "Подтверждён" : "Без галочки"}
                       </Badge>
+                      <Badge variant="light" color={item.banned ? "red" : "green"}>
+                        {item.banned ? "В бане" : "Активен"}
+                      </Badge>
                       <Button
                         type="button"
                         size="xs"
@@ -6309,6 +6335,19 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                         }}
                       >
                         {item.verified ? "Снять" : "Выдать"}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="xs"
+                        radius="md"
+                        color={item.banned ? "gray" : "red"}
+                        variant="light"
+                        disabled={item.id === user.id || adminActionLoading === `ban:${item.id}`}
+                        onClick={() => {
+                          void handleAdminBan(item.id, !item.banned);
+                        }}
+                      >
+                        {item.banned ? "Разбан" : "Бан"}
                       </Button>
                     </div>
                   ))

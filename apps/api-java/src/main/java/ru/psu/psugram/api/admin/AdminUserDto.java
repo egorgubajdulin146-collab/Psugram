@@ -10,6 +10,7 @@ public record AdminUserDto(
   String handle,
   String avatarUrl,
   boolean verified,
+  boolean banned,
   OffsetDateTime createdAt
 ) {
   public static AdminUserDto from(UserAccount user) {
@@ -19,6 +20,7 @@ public record AdminUserDto(
       user.getHandle(),
       UserDto.avatarUrl(user),
       user.isVerified(),
+      user.isBanned(),
       user.getCreatedAt()
     );
   }

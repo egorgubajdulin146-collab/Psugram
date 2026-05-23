@@ -30,6 +30,8 @@ public class UserAccount {
   @Column(nullable = false)
   private boolean verified;
 
+  private Boolean banned = Boolean.FALSE;
+
   @Convert(converter = SensitiveStringCrypto.class)
   private String studentTicket;
 
@@ -98,6 +100,14 @@ public class UserAccount {
 
   public void setVerified(boolean verified) {
     this.verified = verified;
+  }
+
+  public boolean isBanned() {
+    return Boolean.TRUE.equals(banned);
+  }
+
+  public void setBanned(boolean banned) {
+    this.banned = banned;
   }
 
   public String getStudentTicket() {

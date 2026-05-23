@@ -11,6 +11,7 @@ export type User = {
   createdAt?: string;
   lastSeenAt?: string | null;
   verified?: boolean;
+  banned?: boolean;
   studentTicket?: string | null;
 };
 

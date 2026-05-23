@@ -52,6 +52,7 @@ public class AdminService {
     return new AdminOverviewDto(
       users.count(),
       users.countByVerifiedTrue(),
+      users.countByBannedTrue(),
       chats.count(),
       chats.countByType(ChatType.GROUP),
       chats.countByType(ChatType.DIRECT),
@@ -90,6 +91,19 @@ public class AdminService {
     UserAccount target = users.findById(userId)
       .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Пользователь не найден"));
     target.setVerified(verified);
+    return AdminUserDto.from(users.save(target));
+  }
+
+  @Transactional
+  public AdminUserDto setUserBanned(UserAccount currentUser, String userId, boolean banned) {
+    systemAdminService.requireAdmin(currentUser);
+    if (currentUser.getId().equals(userId) && banned) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Нельзя заблокировать свой аккаунт");
+    }
+
+    UserAccount target = users.findById(userId)
+      .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Пользователь не найден"));
+    target.setBanned(banned);
     return AdminUserDto.from(users.save(target));
   }
 
