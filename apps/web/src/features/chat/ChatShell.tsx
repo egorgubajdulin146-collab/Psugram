@@ -1397,7 +1397,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         setProfileAvatarUrl(user.avatarUrl ? resolveAvatarDisplayUrl(user.avatarUrl, profileAvatarVersion) : null);
         const userTicket = normalizeStudentTicket(user.studentTicket ?? "");
         setProfileStudentTicket(userTicket);
-        setProfileVerified(Boolean(user.verified) || isVerifiedStudentTicket(userTicket));
+        setProfileVerified(Boolean(user.verified));
         return;
       }
 
@@ -1418,13 +1418,13 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             : null
       );
       setProfileStudentTicket(nextStudentTicket);
-      setProfileVerified(Boolean(user.verified) || Boolean(parsed.verified) || isVerifiedStudentTicket(nextStudentTicket));
+      setProfileVerified(Boolean(user.verified));
     } catch {
       setProfileHandle(getUserHandle(user));
       setProfileAvatarUrl(user.avatarUrl ? resolveAvatarDisplayUrl(user.avatarUrl, profileAvatarVersion) : null);
       const userTicket = normalizeStudentTicket(user.studentTicket ?? "");
       setProfileStudentTicket(userTicket);
-      setProfileVerified(Boolean(user.verified) || isVerifiedStudentTicket(userTicket));
+      setProfileVerified(Boolean(user.verified));
     }
   }, [profileAvatarVersion, profileKey, user]);
 
@@ -4123,9 +4123,9 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       onUserUpdate(result.user);
       setProfileHandle(getUserHandle(result.user));
       setProfileStudentTicket(normalizeStudentTicket(result.user.studentTicket ?? nextStudentTicket));
-      setProfileVerified(Boolean(result.user.verified) || nextVerified);
+      setProfileVerified(Boolean(result.user.verified));
       setProfileModalOpen(false);
-      setUiHint(nextVerified ? `Профиль подтверждён: @${nextHandle}` : `Профиль обновлён: @${nextHandle}`);
+      setUiHint(result.user.verified || nextVerified ? `Профиль подтверждён: @${nextHandle}` : `Профиль обновлён: @${nextHandle}`);
     } catch (error) {
       setUiHint(error instanceof Error ? error.message : "Не удалось обновить профиль");
     }
