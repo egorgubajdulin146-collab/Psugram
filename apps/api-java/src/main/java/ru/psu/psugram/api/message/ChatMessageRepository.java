@@ -9,6 +9,8 @@ import ru.psu.psugram.api.chat.ChatDialog;
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, String> {
   List<ChatMessage> findByChatOrderByCreatedAtAsc(ChatDialog chat);
 
+  long countByStoredFileNameIsNotNull();
+
   @Query("""
     select m from ChatMessage m
     where m.chat = :chat

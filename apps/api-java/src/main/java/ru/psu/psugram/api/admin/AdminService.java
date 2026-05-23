@@ -1,0 +1,107 @@
+package ru.psu.psugram.api.admin;
+
+import java.util.Comparator;
+import java.util.List;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import ru.psu.psugram.api.auth.SystemAdminService;
+import ru.psu.psugram.api.auth.UserAccount;
+import ru.psu.psugram.api.auth.UserAccountRepository;
+import ru.psu.psugram.api.chat.ChatDialog;
+import ru.psu.psugram.api.chat.ChatDialogRepository;
+import ru.psu.psugram.api.chat.ChatMemberRepository;
+import ru.psu.psugram.api.chat.ChatService;
+import ru.psu.psugram.api.chat.ChatType;
+import ru.psu.psugram.api.message.ChatMessageRepository;
+import ru.psu.psugram.api.shared.error.ApiException;
+
+@Service
+public class AdminService {
+  private final SystemAdminService systemAdminService;
+  private final UserAccountRepository users;
+  private final ChatDialogRepository chats;
+  private final ChatMemberRepository members;
+  private final ChatMessageRepository messages;
+  private final ChatService chatService;
+
+  public AdminService(
+    SystemAdminService systemAdminService,
+    UserAccountRepository users,
+    ChatDialogRepository chats,
+    ChatMemberRepository members,
+    ChatMessageRepository messages,
+    ChatService chatService
+  ) {
+    this.systemAdminService = systemAdminService;
+    this.users = users;
+    this.chats = chats;
+    this.members = members;
+    this.messages = messages;
+    this.chatService = chatService;
+  }
+
+  public boolean isAdmin(UserAccount user) {
+    return systemAdminService.isAdmin(user);
+  }
+
+  @Transactional(readOnly = true)
+  public AdminOverviewDto overview(UserAccount currentUser) {
+    systemAdminService.requireAdmin(currentUser);
+    return new AdminOverviewDto(
+      users.count(),
+      users.countByVerifiedTrue(),
+      chats.count(),
+      chats.countByType(ChatType.GROUP),
+      chats.countByType(ChatType.DIRECT),
+      messages.count(),
+      messages.countByStoredFileNameIsNotNull()
+    );
+  }
+
+  @Transactional(readOnly = true)
+  public List<AdminUserDto> users(UserAccount currentUser, String query) {
+    systemAdminService.requireAdmin(currentUser);
+    String q = normalizeQuery(query);
+    List<UserAccount> found = q.isBlank()
+      ? users.findAll(Sort.by(Sort.Direction.DESC, "createdAt"))
+      : users.searchAllUsers(q);
+
+    return found.stream()
+      .limit(100)
+      .map(AdminUserDto::from)
+      .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public List<AdminChatDto> chats(UserAccount currentUser) {
+    systemAdminService.requireAdmin(currentUser);
+    return chats.findAll(Sort.by(Sort.Direction.DESC, "createdAt")).stream()
+      .limit(100)
+      .sorted(Comparator.comparing(ChatDialog::getCreatedAt).reversed())
+      .map((chat) -> AdminChatDto.from(chat, members.countByChat(chat)))
+      .toList();
+  }
+
+  @Transactional
+  public AdminUserDto setUserVerified(UserAccount currentUser, String userId, boolean verified) {
+    systemAdminService.requireAdmin(currentUser);
+    UserAccount target = users.findById(userId)
+      .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Пользователь не найден"));
+    target.setVerified(verified);
+    return AdminUserDto.from(users.save(target));
+  }
+
+  @Transactional
+  public void deleteGroup(UserAccount currentUser, String groupId) {
+    systemAdminService.requireAdmin(currentUser);
+    chatService.deleteGroup(groupId, currentUser);
+  }
+
+  private static String normalizeQuery(String query) {
+    return (query == null ? "" : query.trim())
+      .replaceFirst("^@+", "")
+      .replaceFirst("(?i)^id:", "");
+  }
+}

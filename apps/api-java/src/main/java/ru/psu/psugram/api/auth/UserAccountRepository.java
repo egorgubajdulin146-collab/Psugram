@@ -20,6 +20,8 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, String
 
   boolean existsByHandle(String handle);
 
+  long countByVerifiedTrue();
+
   @Query("""
     select u from UserAccount u
     where u.id <> :currentUserId
@@ -31,4 +33,13 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, String
     order by u.displayName asc
   """)
   java.util.List<UserAccount> searchUsers(@Param("currentUserId") String currentUserId, @Param("query") String query);
+
+  @Query("""
+    select u from UserAccount u
+    where lower(u.displayName) like lower(concat('%', :query, '%'))
+      or lower(u.handle) like lower(concat('%', :query, '%'))
+      or lower(u.id) like lower(concat('%', :query, '%'))
+    order by u.createdAt desc
+  """)
+  java.util.List<UserAccount> searchAllUsers(@Param("query") String query);
 }

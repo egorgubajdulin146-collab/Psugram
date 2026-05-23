@@ -12,6 +12,8 @@ public interface ChatMemberRepository extends JpaRepository<ChatMember, String> 
 
   List<ChatMember> findByChat(ChatDialog chat);
 
+  long countByChat(ChatDialog chat);
+
   Optional<ChatMember> findByChatAndUser(ChatDialog chat, UserAccount user);
 
   boolean existsByChatAndUser(ChatDialog chat, UserAccount user);

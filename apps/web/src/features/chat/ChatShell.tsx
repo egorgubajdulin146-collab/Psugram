@@ -34,6 +34,7 @@ import {
   IconSend,
   IconSettings,
   IconShare3,
+  IconShieldCheck,
   IconSquareRoundedFilled,
   IconTrash,
   IconUserCircle,
@@ -45,16 +46,23 @@ import { EmojiPicker } from "../emoji/EmojiPicker";
 import { DmCallIceCandidate, RealtimeEvent, SearchUser, SystemEmoji, User } from "../../types";
 import verifyBadgeIcon from "../../assets/icons/verify-badge.png";
 import {
+  AdminChat,
+  AdminOverview,
+  AdminUser,
   BackendChat,
   BackendChatMember,
   BackendMessage,
   addGroupMember,
   createBackendChat,
   createRealtimeSocket,
+  deleteAdminGroup,
   deleteBackendGroup,
   deleteBackendMessage,
   editBackendMessage,
+  getAdminMe,
+  getAdminOverview,
   getCallIceServers,
+  listAdminChats,
   listBackendChats,
   listBackendMessages,
   listGroupMembers,
@@ -63,9 +71,11 @@ import {
   removeGroupMember,
   resolveApiUrl,
   resolveMediaUrl,
+  searchAdminUsers,
   searchGroupMemberCandidates,
   searchUsers,
   sendBackendMessage,
+  setAdminUserVerified,
   toggleBackendMessagePin,
   toggleBackendMessageReaction,
   updateProfile,
@@ -84,6 +94,7 @@ type ThemeMode = "dark" | "light";
 type DialogType = "private" | "group";
 type MessageKind = "text" | "file" | "voice" | "video_note" | "sticker";
 type ProfileModalSection = "profile" | "settings";
+type AdminPanelTab = "overview" | "users" | "chats";
 type MobileView = "chats" | "chat" | "contacts" | "settings" | "profile";
 type CreateChatMode = "DIRECT" | "GROUP";
 type OpenedVideoNote = {
@@ -1131,6 +1142,15 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [profileStudentTicket, setProfileStudentTicket] = useState(() => normalizeStudentTicket(user.studentTicket ?? ""));
   const [profileDraftStudentTicket, setProfileDraftStudentTicket] = useState("");
   const [profileVerified, setProfileVerified] = useState(() => Boolean(user.verified));
+  const [isSystemAdmin, setIsSystemAdmin] = useState(false);
+  const [adminPanelOpen, setAdminPanelOpen] = useState(false);
+  const [adminPanelTab, setAdminPanelTab] = useState<AdminPanelTab>("overview");
+  const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null);
+  const [adminUsers, setAdminUsers] = useState<AdminUser[]>([]);
+  const [adminChats, setAdminChats] = useState<AdminChat[]>([]);
+  const [adminSearch, setAdminSearch] = useState("");
+  const [adminLoading, setAdminLoading] = useState(false);
+  const [adminActionLoading, setAdminActionLoading] = useState<string | null>(null);
   const [uiHint, setUiHint] = useState<string>("");
   const [userSearchResults, setUserSearchResults] = useState<SearchUser[]>([]);
   const [userSearchLoading, setUserSearchLoading] = useState(false);
@@ -1346,6 +1366,28 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       onLogout();
     }
   }, [onLogout, token]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadAdminFlag() {
+      try {
+        const result = await getAdminMe(token);
+        if (!cancelled) {
+          setIsSystemAdmin(result.admin);
+        }
+      } catch {
+        if (!cancelled) {
+          setIsSystemAdmin(false);
+        }
+      }
+    }
+
+    loadAdminFlag();
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   useEffect(() => {
     try {
@@ -1771,6 +1813,17 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     const timer = window.setTimeout(() => setUiHint(""), 2000);
     return () => window.clearTimeout(timer);
   }, [uiHint]);
+
+  useEffect(() => {
+    if (!adminPanelOpen || !isSystemAdmin) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      void loadAdminPanelData(adminSearch);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [adminSearch, adminPanelOpen, isSystemAdmin]);
 
   useEffect(() => {
     if (profileModalOpen) {
@@ -3916,6 +3969,82 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     openProfileModal("profile");
   }
 
+  async function loadAdminPanelData(query = adminSearch) {
+    if (!isSystemAdmin) {
+      return;
+    }
+
+    setAdminLoading(true);
+    try {
+      const [overview, usersResult, chatsResult] = await Promise.all([
+        getAdminOverview(token),
+        searchAdminUsers(token, query),
+        listAdminChats(token)
+      ]);
+      setAdminOverview(overview);
+      setAdminUsers(usersResult);
+      setAdminChats(chatsResult);
+    } catch (error) {
+      setUiHint(error instanceof Error ? error.message : "Не удалось загрузить админ-панель");
+    } finally {
+      setAdminLoading(false);
+    }
+  }
+
+  function openAdminPanel() {
+    setAdminPanelOpen(true);
+    setAdminPanelTab("overview");
+    void loadAdminPanelData();
+  }
+
+  async function handleAdminVerification(userId: string, verified: boolean) {
+    setAdminActionLoading(`verify:${userId}`);
+    try {
+      const nextUser = await setAdminUserVerified(token, userId, verified);
+      setAdminUsers((items) => items.map((item) => (item.id === nextUser.id ? nextUser : item)));
+      setAdminOverview((current) =>
+        current
+          ? {
+              ...current,
+              verifiedUsers: Math.max(0, current.verifiedUsers + (verified ? 1 : -1))
+            }
+          : current
+      );
+      if (nextUser.id === user.id) {
+        setProfileVerified(nextUser.verified);
+        onUserUpdate({ ...user, verified: nextUser.verified });
+      }
+      setUiHint(verified ? "Пользователь подтверждён" : "Галочка снята");
+    } catch (error) {
+      setUiHint(error instanceof Error ? error.message : "Не удалось изменить верификацию");
+    } finally {
+      setAdminActionLoading(null);
+    }
+  }
+
+  async function handleAdminDeleteGroup(groupId: string, title: string) {
+    setAdminActionLoading(`delete:${groupId}`);
+    try {
+      await deleteAdminGroup(token, groupId);
+      setAdminChats((items) => items.filter((item) => item.id !== groupId));
+      setDialogs((items) => items.filter((item) => item.id !== groupId));
+      setAdminOverview((current) =>
+        current
+          ? {
+              ...current,
+              chats: Math.max(0, current.chats - 1),
+              groups: Math.max(0, current.groups - 1)
+            }
+          : current
+      );
+      setUiHint(`Группа "${title}" удалена администратором`);
+    } catch (error) {
+      setUiHint(error instanceof Error ? error.message : "Не удалось удалить группу");
+    } finally {
+      setAdminActionLoading(null);
+    }
+  }
+
   function handleOpenSelectedProfile() {
     if (!selectedDialog) {
       return;
@@ -4488,6 +4617,16 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const openedVideoNoteProgressPercent = `${Math.round(openedVideoNoteProgress * 100)}%`;
   const openedVideoNotePlaying = openedVideoNote ? playingVideoNoteId === openedVideoNote.id : false;
   const showDraftCounter = draft.length >= 1200;
+  const adminStats = adminOverview
+    ? [
+        { label: "Пользователи", value: adminOverview.users },
+        { label: "С галочкой", value: adminOverview.verifiedUsers },
+        { label: "Группы", value: adminOverview.groups },
+        { label: "Личные чаты", value: adminOverview.directChats },
+        { label: "Сообщения", value: adminOverview.messages },
+        { label: "Файлы", value: adminOverview.attachments }
+      ]
+    : [];
 
   return (
     <div className={`messenger-layout mobile-view-${mobileView}`}>
@@ -4594,6 +4733,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               <strong>Профиль</strong>
               <span>Имя, ID, фото и студенческий</span>
             </button>
+            {isSystemAdmin ? (
+              <button type="button" onClick={openAdminPanel}>
+                <strong>Админ-панель</strong>
+                <span>Пользователи, группы и статистика</span>
+              </button>
+            ) : null}
             <button type="button" onClick={() => stickerInputRef.current?.click()}>
               <strong>Стикеры</strong>
               <span>Добавить свой PNG, WEBP или GIF</span>
@@ -4626,6 +4771,11 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             <button type="button" onClick={handleProfileSettings}>
               Настройки
             </button>
+            {isSystemAdmin ? (
+              <button type="button" onClick={openAdminPanel}>
+                Админка
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -4768,6 +4918,11 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             <button type="button" className="icon-button" aria-label="Настройки профиля" onClick={handleProfileSettings}>
               <IconSettings size={19} stroke={1.8} />
             </button>
+            {isSystemAdmin ? (
+              <button type="button" className="icon-button" aria-label="Админ-панель" onClick={openAdminPanel}>
+                <IconShieldCheck size={19} stroke={1.8} />
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -6080,6 +6235,142 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       ) : null}
 
       <Modal
+        opened={adminPanelOpen && isSystemAdmin}
+        onClose={() => setAdminPanelOpen(false)}
+        title="Админ-панель"
+        centered
+        radius="md"
+        size={920}
+        overlayProps={{ backgroundOpacity: 0.62, blur: 10 }}
+        classNames={{ content: "mantine-chat-modal admin-modal", header: "mantine-chat-modal-head" }}
+      >
+        <Stack className="create-chat-card profile-modal-form mantine-profile-modal-form admin-panel" gap="md">
+          <SegmentedControl
+            fullWidth
+            radius="md"
+            value={adminPanelTab}
+            onChange={(value) => setAdminPanelTab(value as AdminPanelTab)}
+            data={[
+              { label: "Обзор", value: "overview" },
+              { label: "Пользователи", value: "users" },
+              { label: "Чаты", value: "chats" }
+            ]}
+          />
+
+          {adminPanelTab === "overview" ? (
+            <div className="admin-stats-grid">
+              {adminStats.length > 0 ? (
+                adminStats.map((item) => (
+                  <div key={item.label} className="admin-stat">
+                    <strong>{item.value}</strong>
+                    <span>{item.label}</span>
+                  </div>
+                ))
+              ) : (
+                <p className="admin-empty">{adminLoading ? "Загружаю статистику..." : "Статистика пока недоступна"}</p>
+              )}
+            </div>
+          ) : null}
+
+          {adminPanelTab === "users" ? (
+            <Stack gap="sm">
+              <TextInput
+                label="Поиск пользователя"
+                placeholder="Имя, @id или UUID"
+                value={adminSearch}
+                onChange={(event) => setAdminSearch(event.currentTarget.value)}
+                leftSection={<IconSearch size={18} stroke={1.8} />}
+                radius="md"
+              />
+              <div className="admin-list">
+                {adminUsers.length === 0 ? (
+                  <p className="admin-empty">{adminLoading ? "Ищу пользователей..." : "Пользователи не найдены"}</p>
+                ) : (
+                  adminUsers.map((item) => (
+                    <div key={item.id} className="admin-row">
+                      <Avatar src={item.avatarUrl ? resolveApiUrl(item.avatarUrl) : undefined} radius="xl">
+                        {initials(item.displayName)}
+                      </Avatar>
+                      <span className="admin-row-main">
+                        <strong>{renderNameWithBadge(item.displayName, item.verified)}</strong>
+                        <small>@{item.handle} · id: {item.id}</small>
+                      </span>
+                      <Badge variant="light" color={item.verified ? "psuBlue" : "gray"}>
+                        {item.verified ? "Подтверждён" : "Без галочки"}
+                      </Badge>
+                      <Button
+                        type="button"
+                        size="xs"
+                        radius="md"
+                        variant="light"
+                        disabled={adminActionLoading === `verify:${item.id}`}
+                        onClick={() => {
+                          void handleAdminVerification(item.id, !item.verified);
+                        }}
+                      >
+                        {item.verified ? "Снять" : "Выдать"}
+                      </Button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </Stack>
+          ) : null}
+
+          {adminPanelTab === "chats" ? (
+            <div className="admin-list">
+              {adminChats.length === 0 ? (
+                <p className="admin-empty">{adminLoading ? "Загружаю чаты..." : "Чаты не найдены"}</p>
+              ) : (
+                adminChats.map((item) => (
+                  <div key={item.id} className="admin-row">
+                    <Avatar radius="xl" color={item.type === "GROUP" ? "psuBlue" : "cyan"}>
+                      {item.type === "GROUP" ? <IconUsers size={18} /> : <IconMessageCircle2 size={18} />}
+                    </Avatar>
+                    <span className="admin-row-main">
+                      <strong>{item.title}</strong>
+                      <small>
+                        {item.type === "GROUP" ? "Группа" : "Личный чат"} · {item.memberCount} участн. · владелец @{item.ownerHandle}
+                      </small>
+                    </span>
+                    <Badge variant="light" color={item.type === "GROUP" ? "psuBlue" : "cyan"}>
+                      {item.type === "GROUP" ? "GROUP" : "DIRECT"}
+                    </Badge>
+                    {item.type === "GROUP" ? (
+                      <Button
+                        type="button"
+                        size="xs"
+                        radius="md"
+                        color="red"
+                        variant="light"
+                        disabled={adminActionLoading === `delete:${item.id}`}
+                        onClick={() => {
+                          if (window.confirm(`Удалить группу "${item.title}"?`)) {
+                            void handleAdminDeleteGroup(item.id, item.title);
+                          }
+                        }}
+                      >
+                        Удалить
+                      </Button>
+                    ) : null}
+                  </div>
+                ))
+              )}
+            </div>
+          ) : null}
+
+          <Group justify="space-between" gap="sm">
+            <Button type="button" variant="default" radius="md" onClick={() => void loadAdminPanelData()}>
+              Обновить
+            </Button>
+            <Button type="button" radius="md" onClick={() => setAdminPanelOpen(false)}>
+              Готово
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+
+      <Modal
         opened={profileModalOpen}
         onClose={() => setProfileModalOpen(false)}
         title={profileModalIsSelf ? "Профиль" : "Профиль пользователя"}
@@ -6163,6 +6454,11 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                     Стикер
                   </Button>
                 </Group>
+                {isSystemAdmin ? (
+                  <Button type="button" variant="light" radius="md" leftSection={<IconShieldCheck size={18} />} onClick={openAdminPanel}>
+                    Админ-панель
+                  </Button>
+                ) : null}
                 <div className="settings-summary-grid">
                   <span>
                     <strong>{customStickers.length}</strong>

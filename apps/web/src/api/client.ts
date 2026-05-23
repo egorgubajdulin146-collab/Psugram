@@ -109,6 +109,40 @@ export type CallIceServer = {
   credential?: string | null;
 };
 
+export type AdminMe = {
+  admin: boolean;
+};
+
+export type AdminOverview = {
+  users: number;
+  verifiedUsers: number;
+  chats: number;
+  groups: number;
+  directChats: number;
+  messages: number;
+  attachments: number;
+};
+
+export type AdminUser = {
+  id: string;
+  displayName: string;
+  handle: string;
+  avatarUrl: string | null;
+  verified: boolean;
+  createdAt: string;
+};
+
+export type AdminChat = {
+  id: string;
+  title: string;
+  type: "DIRECT" | "GROUP";
+  ownerUserId: string;
+  ownerName: string;
+  ownerHandle: string;
+  memberCount: number;
+  createdAt: string;
+};
+
 function buildApiUrl(path: string): string {
   return `${API_BASE}${path}`;
 }
@@ -324,6 +358,38 @@ export function removeGroupMember(token: string, groupId: string, userId: string
 
 export function deleteBackendGroup(token: string, groupId: string) {
   return request<void>(`/api/groups/${groupId}`, {
+    method: "DELETE",
+    token
+  });
+}
+
+export function getAdminMe(token: string) {
+  return request<AdminMe>("/api/admin/me", { token });
+}
+
+export function getAdminOverview(token: string) {
+  return request<AdminOverview>("/api/admin/overview", { token });
+}
+
+export function searchAdminUsers(token: string, query: string) {
+  const q = encodeURIComponent(query);
+  return request<AdminUser[]>(`/api/admin/users?q=${q}`, { token });
+}
+
+export function listAdminChats(token: string) {
+  return request<AdminChat[]>("/api/admin/chats", { token });
+}
+
+export function setAdminUserVerified(token: string, userId: string, verified: boolean) {
+  return request<AdminUser>(`/api/admin/users/${userId}/verification`, {
+    method: "PATCH",
+    token,
+    body: { verified }
+  });
+}
+
+export function deleteAdminGroup(token: string, groupId: string) {
+  return request<void>(`/api/admin/groups/${groupId}`, {
     method: "DELETE",
     token
   });

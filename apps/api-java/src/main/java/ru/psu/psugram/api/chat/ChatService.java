@@ -1,13 +1,12 @@
 package ru.psu.psugram.api.chat;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ru.psu.psugram.api.auth.SystemAdminService;
 import ru.psu.psugram.api.auth.UserAccount;
 import ru.psu.psugram.api.auth.UserAccountRepository;
 import ru.psu.psugram.api.users.SearchUserDto;
@@ -22,7 +21,7 @@ public class ChatService {
   private final ChatMessageRepository messages;
   private final UserAccountRepository users;
   private final RealtimeHub realtimeHub;
-  private final Set<String> systemAdminUserIds;
+  private final SystemAdminService systemAdminService;
 
   public ChatService(
     ChatDialogRepository chats,
@@ -30,17 +29,14 @@ public class ChatService {
     ChatMessageRepository messages,
     UserAccountRepository users,
     RealtimeHub realtimeHub,
-    @Value("${psugram.system-admin-user-ids:}") String systemAdminUserIds
+    SystemAdminService systemAdminService
   ) {
     this.chats = chats;
     this.members = members;
     this.messages = messages;
     this.users = users;
     this.realtimeHub = realtimeHub;
-    this.systemAdminUserIds = Arrays.stream(systemAdminUserIds.split(","))
-      .map(String::trim)
-      .filter((value) -> !value.isBlank())
-      .collect(java.util.stream.Collectors.toSet());
+    this.systemAdminService = systemAdminService;
   }
 
   @Transactional
@@ -102,7 +98,7 @@ public class ChatService {
       throw new ApiException(HttpStatus.BAD_REQUEST, "Удалять через этот endpoint можно только группы");
     }
 
-    boolean canDelete = chat.getOwner().getId().equals(user.getId()) || systemAdminUserIds.contains(user.getId());
+    boolean canDelete = chat.getOwner().getId().equals(user.getId()) || systemAdminService.isAdmin(user);
     if (!canDelete) {
       throw new ApiException(HttpStatus.FORBIDDEN, "Удалить группу может только создатель или администратор системы");
     }

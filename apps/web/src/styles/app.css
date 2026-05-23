@@ -3172,6 +3172,89 @@
   font-size: 0.95rem;
 }
 
+.admin-modal {
+  inline-size: min(920px, calc(100vw - 28px));
+}
+
+.admin-panel {
+  gap: 14px;
+}
+
+.admin-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.admin-stat {
+  min-width: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  padding: 14px;
+  display: grid;
+  gap: 4px;
+}
+
+.admin-stat strong {
+  color: var(--accent-strong);
+  font-size: 1.45rem;
+  line-height: 1;
+}
+
+.admin-stat span,
+.admin-empty {
+  color: var(--text-subtle);
+  font-size: 0.88rem;
+}
+
+.admin-empty {
+  margin: 0;
+  padding: 14px;
+}
+
+.admin-list {
+  max-block-size: min(470px, 58vh);
+  overflow: auto;
+  display: grid;
+  gap: 8px;
+  padding: 6px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--list-bg);
+}
+
+.admin-row {
+  min-width: 0;
+  min-block-size: 64px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: var(--surface-soft);
+  padding: 9px;
+}
+
+.admin-row-main {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.admin-row-main strong,
+.admin-row-main small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-row-main small {
+  color: var(--text-subtle);
+}
+
 .profile-modal-actions {
   display: flex;
   justify-content: flex-end;
@@ -3191,6 +3274,12 @@
 :root[data-theme="light"] .mantine-SegmentedControl-root {
   border: 1px solid var(--line-soft);
   background: rgba(207, 232, 248, 0.72);
+}
+
+:root[data-theme="light"] .admin-list,
+:root[data-theme="light"] .admin-row,
+:root[data-theme="light"] .admin-stat {
+  background: rgba(231, 246, 255, 0.72);
 }
 
 :root[data-theme="light"] .mantine-SegmentedControl-indicator {
@@ -3520,6 +3609,15 @@
 
   .composer {
     grid-template-columns: 1fr;
+  }
+
+  .admin-stats-grid,
+  .admin-row {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-row {
+    justify-items: stretch;
   }
 
   .compose-tools {
