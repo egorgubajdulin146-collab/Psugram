@@ -7,11 +7,12 @@
 ## 1. Требования к серверу
 
 - Java 21+.
-- Maven.
-- Node.js 20+ и npm для сборки frontend.
+- PM2 для постоянного запуска Java backend.
 - Nginx или другой reverse proxy.
 
-## 2. Подготовка проекта
+Maven, Node.js и npm нужны в GitHub Actions, но production-сервер больше не собирает проект сам.
+
+## 2. Подготовка проекта вручную
 
 ```bash
 cd /opt/psugram
@@ -21,6 +22,8 @@ npm run build
 ```
 
 Frontend собирается в `apps/web/dist`.
+
+В автоматическом деплое GitHub Actions уже собирает `apps/web/dist` и `apps/api-java/target/psugram-api-java-0.1.0.jar`, после чего копирует на сервер только готовые артефакты.
 
 ## 3. Запуск backend
 
@@ -42,7 +45,12 @@ SPRING_PROFILES_ACTIVE=dev mvn -f apps/api-java/pom.xml spring-boot:run
 curl http://127.0.0.1:8080/api/health
 ```
 
-Для постоянного процесса на сервере лучше завести `systemd` unit, который запускает Java API и перезапускает его при падении.
+Для постоянного процесса на сервере сейчас используется PM2:
+
+```bash
+pm2 start java --name psugram-api -- -jar apps/api-java/target/psugram-api-java-0.1.0.jar
+pm2 save
+```
 
 ## 4. Настройка frontend
 

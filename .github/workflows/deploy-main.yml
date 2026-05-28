@@ -43,14 +43,40 @@ jobs:
       - name: Test Java API
         run: mvn -f apps/api-java/pom.xml test
 
+      - name: Package Java API
+        run: mvn -f apps/api-java/pom.xml -DskipTests package
+
+      - name: Upload frontend artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: apps/web/dist/
+          if-no-files-found: error
+
+      - name: Upload backend artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-jar
+          path: apps/api-java/target/psugram-api-java-0.1.0.jar
+          if-no-files-found: error
+
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: build
     environment: production
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Download frontend artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: .deploy-artifacts/apps/web/dist
+
+      - name: Download backend artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: api-jar
+          path: .deploy-artifacts/apps/api-java/target
 
       - name: Load deploy SSH key
         uses: webfactory/ssh-agent@v0.9.0
@@ -68,7 +94,7 @@ jobs:
           ssh-keyscan -p "${DEPLOY_PORT:-22}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
-      - name: Sync project files to server
+      - name: Prepare server directories
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '94.232.41.79' }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
@@ -76,16 +102,23 @@ jobs:
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/psugram' }}
         run: |
           set -euo pipefail
-          rsync -avz --delete \
-            -e "ssh -p ${DEPLOY_PORT:-22}" \
-            --exclude ".git" \
-            --exclude "node_modules" \
-            --exclude ".deploy.env" \
-            --exclude "apps/web/dist" \
-            --exclude "apps/api-java/data" \
-            --exclude "apps/api-java/target" \
-            --exclude "apps/web/.env" \
-            ./ "${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH:-/opt/psugram}/"
+          remote_path="${DEPLOY_PATH:-/opt/psugram}"
+          ssh -p "${DEPLOY_PORT:-22}" "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            "mkdir -p '$remote_path/apps/web/dist' '$remote_path/apps/api-java/target' '$remote_path/data'"
+
+      - name: Upload built artifacts to server
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '94.232.41.79' }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER || 'root' }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/psugram' }}
+        run: |
+          set -euo pipefail
+          remote="${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH:-/opt/psugram}"
+          rsync -avz --delete -e "ssh -p ${DEPLOY_PORT:-22}" \
+            .deploy-artifacts/apps/web/dist/ "$remote/apps/web/dist/"
+          rsync -avz -e "ssh -p ${DEPLOY_PORT:-22}" \
+            .deploy-artifacts/apps/api-java/target/psugram-api-java-0.1.0.jar "$remote/apps/api-java/target/"
 
       - name: Upload server runtime secrets
         env:
@@ -96,20 +129,45 @@ jobs:
           PSUGRAM_PASSWORD_PEPPER: ${{ secrets.PSUGRAM_PASSWORD_PEPPER }}
           PSUGRAM_TOKEN_PEPPER: ${{ secrets.PSUGRAM_TOKEN_PEPPER }}
           PSUGRAM_DATA_KEY: ${{ secrets.PSUGRAM_DATA_KEY }}
+          PSUGRAM_SYSTEM_ADMIN_USER_IDS: ${{ secrets.PSUGRAM_SYSTEM_ADMIN_USER_IDS }}
+          PSUGRAM_SYSTEM_ADMIN_HANDLES: ${{ secrets.PSUGRAM_SYSTEM_ADMIN_HANDLES }}
+          PSUGRAM_ALLOWED_ORIGINS: ${{ secrets.PSUGRAM_ALLOWED_ORIGINS }}
+          PSUGRAM_CALL_STUN_URLS: ${{ secrets.PSUGRAM_CALL_STUN_URLS }}
+          PSUGRAM_CALL_TURN_URLS: ${{ secrets.PSUGRAM_CALL_TURN_URLS }}
+          PSUGRAM_CALL_TURN_USERNAME: ${{ secrets.PSUGRAM_CALL_TURN_USERNAME }}
+          PSUGRAM_CALL_TURN_CREDENTIAL: ${{ secrets.PSUGRAM_CALL_TURN_CREDENTIAL }}
+          PSUGRAM_CALL_TURN_SHARED_SECRET: ${{ secrets.PSUGRAM_CALL_TURN_SHARED_SECRET }}
+          PSUGRAM_CALL_TURN_TTL_SECONDS: ${{ secrets.PSUGRAM_CALL_TURN_TTL_SECONDS }}
         run: |
           set -euo pipefail
           if [ -z "$PSUGRAM_PASSWORD_PEPPER" ] || [ -z "$PSUGRAM_TOKEN_PEPPER" ] || [ -z "$PSUGRAM_DATA_KEY" ]; then
             echo "::error::Set PSUGRAM_PASSWORD_PEPPER, PSUGRAM_TOKEN_PEPPER, and PSUGRAM_DATA_KEY GitHub secrets before deploying."
             exit 1
           fi
+          write_var() {
+            local name="$1"
+            local value="$2"
+            if [ -n "$value" ]; then
+              printf '%s=%q\n' "$name" "$value"
+            fi
+          }
           {
-            printf 'PSUGRAM_PASSWORD_PEPPER=%q\n' "$PSUGRAM_PASSWORD_PEPPER"
-            printf 'PSUGRAM_TOKEN_PEPPER=%q\n' "$PSUGRAM_TOKEN_PEPPER"
-            printf 'PSUGRAM_DATA_KEY=%q\n' "$PSUGRAM_DATA_KEY"
+            write_var 'PSUGRAM_PASSWORD_PEPPER' "$PSUGRAM_PASSWORD_PEPPER"
+            write_var 'PSUGRAM_TOKEN_PEPPER' "$PSUGRAM_TOKEN_PEPPER"
+            write_var 'PSUGRAM_DATA_KEY' "$PSUGRAM_DATA_KEY"
+            write_var 'PSUGRAM_SYSTEM_ADMIN_USER_IDS' "$PSUGRAM_SYSTEM_ADMIN_USER_IDS"
+            write_var 'PSUGRAM_SYSTEM_ADMIN_HANDLES' "$PSUGRAM_SYSTEM_ADMIN_HANDLES"
+            write_var 'PSUGRAM_ALLOWED_ORIGINS' "$PSUGRAM_ALLOWED_ORIGINS"
+            write_var 'PSUGRAM_CALL_STUN_URLS' "$PSUGRAM_CALL_STUN_URLS"
+            write_var 'PSUGRAM_CALL_TURN_URLS' "$PSUGRAM_CALL_TURN_URLS"
+            write_var 'PSUGRAM_CALL_TURN_USERNAME' "$PSUGRAM_CALL_TURN_USERNAME"
+            write_var 'PSUGRAM_CALL_TURN_CREDENTIAL' "$PSUGRAM_CALL_TURN_CREDENTIAL"
+            write_var 'PSUGRAM_CALL_TURN_SHARED_SECRET' "$PSUGRAM_CALL_TURN_SHARED_SECRET"
+            write_var 'PSUGRAM_CALL_TURN_TTL_SECONDS' "$PSUGRAM_CALL_TURN_TTL_SECONDS"
           } | ssh -p "${DEPLOY_PORT:-22}" "${DEPLOY_USER}@${DEPLOY_HOST}" \
-            "cat > '${DEPLOY_PATH:-/opt/psugram}/.deploy.env' && chmod 600 '${DEPLOY_PATH:-/opt/psugram}/.deploy.env'"
+            "mkdir -p '${DEPLOY_PATH:-/opt/psugram}' && cat > '${DEPLOY_PATH:-/opt/psugram}/.deploy.env' && chmod 600 '${DEPLOY_PATH:-/opt/psugram}/.deploy.env'"
 
-      - name: Build and restart services on server
+      - name: Restart services on server
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '94.232.41.79' }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
@@ -127,14 +185,8 @@ jobs:
             set -a
             . ./.deploy.env
             set +a
-            npm ci
-            npm run build
-            mvn -f apps/api-java/pom.xml -DskipTests package
-            if pm2 restart "$PM2_APP_NAME" --update-env; then
-              true
-            else
-              pm2 start npm --name "$PM2_APP_NAME" -- run start
-            fi
+            pm2 delete "$PM2_APP_NAME" || true
+            pm2 start java --name "$PM2_APP_NAME" -- -jar apps/api-java/target/psugram-api-java-0.1.0.jar
             pm2 save
             nginx -t
             systemctl reload nginx
