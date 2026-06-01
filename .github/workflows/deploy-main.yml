@@ -85,7 +85,7 @@ jobs:
 
       - name: Add server to known_hosts
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '94.232.41.79' }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '217.60.10.222' }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
         run: |
           set -euo pipefail
@@ -96,7 +96,7 @@ jobs:
 
       - name: Prepare server directories
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '94.232.41.79' }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '217.60.10.222' }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER || 'root' }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/psugram' }}
@@ -108,7 +108,7 @@ jobs:
 
       - name: Upload built artifacts to server
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '94.232.41.79' }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '217.60.10.222' }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER || 'root' }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/psugram' }}
@@ -122,7 +122,7 @@ jobs:
 
       - name: Upload server runtime secrets
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '94.232.41.79' }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '217.60.10.222' }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER || 'root' }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/psugram' }}
@@ -169,7 +169,7 @@ jobs:
 
       - name: Restart services on server
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '94.232.41.79' }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '217.60.10.222' }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER || 'root' }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/psugram' }}
