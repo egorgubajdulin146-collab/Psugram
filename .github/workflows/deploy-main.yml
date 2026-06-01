@@ -141,7 +141,12 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$PSUGRAM_PASSWORD_PEPPER" ] || [ -z "$PSUGRAM_TOKEN_PEPPER" ] || [ -z "$PSUGRAM_DATA_KEY" ]; then
-            echo "::error::Set PSUGRAM_PASSWORD_PEPPER, PSUGRAM_TOKEN_PEPPER, and PSUGRAM_DATA_KEY GitHub secrets before deploying."
+            if ssh -p "${DEPLOY_PORT:-22}" "${DEPLOY_USER}@${DEPLOY_HOST}" \
+              "test -s '${DEPLOY_PATH:-/opt/psugram}/.deploy.env'"; then
+              echo "Using existing server runtime secrets from ${DEPLOY_PATH:-/opt/psugram}/.deploy.env."
+              exit 0
+            fi
+            echo "::error::Set PSUGRAM_PASSWORD_PEPPER, PSUGRAM_TOKEN_PEPPER, and PSUGRAM_DATA_KEY GitHub secrets before the first deploy."
             exit 1
           fi
           write_var() {
