@@ -4693,17 +4693,6 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           </div>
           <div className="dialogs-head-actions">
             <button
-              className="icon-button mobile-search-toggle"
-              type="button"
-              onClick={() => {
-                setMobileSearchOpen((prev) => !prev);
-                setMobileView("chats");
-              }}
-              aria-label="Поиск"
-            >
-              <IconSearch size={20} stroke={1.8} />
-            </button>
-            <button
               className="icon-button create-chat-trigger"
               type="button"
               onClick={() => {

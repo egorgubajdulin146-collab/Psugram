@@ -274,7 +274,6 @@
 .mobile-tabbar,
 .mobile-panel,
 .mobile-chat-back,
-.mobile-search-toggle,
 .desktop-create-button {
   display: none;
 }
@@ -3765,7 +3764,7 @@
     padding: 0;
   }
 
-  .dialogs-head-actions .icon-button:not(.mobile-search-toggle) {
+  .dialogs-head-actions .icon-button {
     border-radius: 50%;
     background: #4d79f6;
     color: #fff;
@@ -3780,11 +3779,6 @@
 
   .create-chat-trigger strong {
     display: none;
-  }
-
-  .mobile-search-toggle {
-    display: inline-grid;
-    place-items: center;
   }
 
   .desktop-create-button,
