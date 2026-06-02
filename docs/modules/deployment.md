@@ -105,3 +105,20 @@ server {
 - `PSUGRAM_ALLOWED_ORIGINS` со списком разрешённых frontend origin, если API и frontend открыты на разных доменах.
 - Резервные копии БД.
 - Логи и мониторинг состояния API.
+
+## 8. Системные администраторы
+
+Админ-панель доступна только авторизованным пользователям, которые совпали хотя бы с одним правилом:
+
+```env
+PSUGRAM_SYSTEM_ADMIN_USER_IDS=uuid-1,uuid-2
+PSUGRAM_SYSTEM_ADMIN_HANDLES=psuadm7q9x2k4v8r,@another_admin
+PSUGRAM_SYSTEM_ADMIN_PHONES=+79991112200,+79990000000
+PSUGRAM_SYSTEM_ADMIN_IPS=10.12.10.238,217.60.10.222
+```
+
+Для `PSUGRAM_SYSTEM_ADMIN_IPS` пользователь всё равно должен войти в аккаунт. На production backend должен слушать только локальный адрес:
+
+```env
+SERVER_ADDRESS=127.0.0.1
+```

@@ -43,12 +43,16 @@ public class AdminService {
   }
 
   public boolean isAdmin(UserAccount user) {
-    return systemAdminService.isAdmin(user);
+    return isAdmin(user, null);
+  }
+
+  public boolean isAdmin(UserAccount user, String remoteIp) {
+    return systemAdminService.isAdmin(user, remoteIp);
   }
 
   @Transactional(readOnly = true)
-  public AdminOverviewDto overview(UserAccount currentUser) {
-    systemAdminService.requireAdmin(currentUser);
+  public AdminOverviewDto overview(UserAccount currentUser, String remoteIp) {
+    systemAdminService.requireAdmin(currentUser, remoteIp);
     return new AdminOverviewDto(
       users.count(),
       users.countByVerifiedTrue(),
@@ -62,8 +66,8 @@ public class AdminService {
   }
 
   @Transactional(readOnly = true)
-  public List<AdminUserDto> users(UserAccount currentUser, String query) {
-    systemAdminService.requireAdmin(currentUser);
+  public List<AdminUserDto> users(UserAccount currentUser, String remoteIp, String query) {
+    systemAdminService.requireAdmin(currentUser, remoteIp);
     String q = normalizeQuery(query);
     List<UserAccount> found = q.isBlank()
       ? users.findAll(Sort.by(Sort.Direction.DESC, "createdAt"))
@@ -76,8 +80,8 @@ public class AdminService {
   }
 
   @Transactional(readOnly = true)
-  public List<AdminChatDto> chats(UserAccount currentUser) {
-    systemAdminService.requireAdmin(currentUser);
+  public List<AdminChatDto> chats(UserAccount currentUser, String remoteIp) {
+    systemAdminService.requireAdmin(currentUser, remoteIp);
     return chats.findAll(Sort.by(Sort.Direction.DESC, "createdAt")).stream()
       .limit(100)
       .sorted(Comparator.comparing(ChatDialog::getCreatedAt).reversed())
@@ -86,8 +90,8 @@ public class AdminService {
   }
 
   @Transactional
-  public AdminUserDto setUserVerified(UserAccount currentUser, String userId, boolean verified) {
-    systemAdminService.requireAdmin(currentUser);
+  public AdminUserDto setUserVerified(UserAccount currentUser, String remoteIp, String userId, boolean verified) {
+    systemAdminService.requireAdmin(currentUser, remoteIp);
     UserAccount target = users.findById(userId)
       .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Пользователь не найден"));
     target.setVerified(verified);
@@ -95,8 +99,8 @@ public class AdminService {
   }
 
   @Transactional
-  public AdminUserDto setUserBanned(UserAccount currentUser, String userId, boolean banned) {
-    systemAdminService.requireAdmin(currentUser);
+  public AdminUserDto setUserBanned(UserAccount currentUser, String remoteIp, String userId, boolean banned) {
+    systemAdminService.requireAdmin(currentUser, remoteIp);
     if (currentUser.getId().equals(userId) && banned) {
       throw new ApiException(HttpStatus.BAD_REQUEST, "Нельзя заблокировать свой аккаунт");
     }
@@ -108,8 +112,8 @@ public class AdminService {
   }
 
   @Transactional
-  public void deleteGroup(UserAccount currentUser, String groupId) {
-    systemAdminService.requireAdmin(currentUser);
+  public void deleteGroup(UserAccount currentUser, String remoteIp, String groupId) {
+    systemAdminService.requireAdmin(currentUser, remoteIp);
     chatService.deleteGroup(groupId, currentUser);
   }
 

@@ -31,6 +31,8 @@ logging:
 psugram:
   system-admin-user-ids: ${PSUGRAM_SYSTEM_ADMIN_USER_IDS:}
   system-admin-handles: ${PSUGRAM_SYSTEM_ADMIN_HANDLES:psuadm7q9x2k4v8r}
+  system-admin-phones: ${PSUGRAM_SYSTEM_ADMIN_PHONES:}
+  system-admin-ips: ${PSUGRAM_SYSTEM_ADMIN_IPS:}
   security:
     password-pepper: ${PSUGRAM_PASSWORD_PEPPER:${PASSWORD_PEPPER:psugram-dev-password-pepper-change-me}}
     token-pepper: ${PSUGRAM_TOKEN_PEPPER:psugram-dev-token-pepper-change-me}
