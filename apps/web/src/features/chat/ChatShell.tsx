@@ -1547,6 +1547,9 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               };
             });
           }
+          if (event.reason.startsWith("message.")) {
+            void refreshBackendDialogMessages(event.dmId);
+          }
           void refreshChatsFromBackend();
           return;
         }
@@ -2195,7 +2198,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       try {
         const created = await sendBackendMessage(token, selectedDialog.id, text, replyDraft?.id ?? null);
         const message = backendMessageToChatMessage(created, token);
-        appendMessage(selectedDialog.id, message, getDialogSubtitleFromMessage(message));
+        appendSentBackendMessage(selectedDialog.id, message);
       } catch (error) {
         setUiHint(error instanceof Error ? error.message : "Не удалось отправить сообщение");
         return;
@@ -2309,6 +2312,30 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         };
       })
     );
+  }
+
+  function appendSentBackendMessage(dialogId: string, message: ChatMessage) {
+    appendMessage(dialogId, message, getDialogSubtitleFromMessage(message));
+    void refreshBackendDialogMessages(dialogId);
+  }
+
+  async function refreshBackendDialogMessages(dialogId: string) {
+    if (!isBackendDialogId(dialogId)) {
+      return;
+    }
+
+    try {
+      const messages = await listBackendMessages(token, dialogId);
+      setDialogs((prev) =>
+        prev.map((dialog) =>
+          dialog.id === dialogId
+            ? updateDialogMetaFromMessages(dialog, messages.map((message) => backendMessageToChatMessage(message, token)))
+            : dialog
+        )
+      );
+    } catch {
+      // Polling and websocket retries cover transient refresh failures.
+    }
   }
 
   function mergeBackendChatIntoDialogs(chat: BackendChat) {
@@ -3365,7 +3392,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               })
             : await sendBackendMessage(token, selectedDialog.id, sticker.symbol, replyDraft?.id ?? null, "sticker");
         const message = backendMessageToChatMessage(created, token);
-        appendMessage(selectedDialog.id, message, getDialogSubtitleFromMessage(message));
+        appendSentBackendMessage(selectedDialog.id, message);
       } catch (error) {
         setUiHint(error instanceof Error ? error.message : "Не удалось отправить стикер");
         return;
@@ -3583,7 +3610,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           originalMimeType: file.type || null
         });
         const message = backendMessageToChatMessage(created, token);
-        appendMessage(selectedDialog.id, message, getDialogSubtitleFromMessage(message));
+        appendSentBackendMessage(selectedDialog.id, message);
         setUiHint(`Файл отправлен: ${file.name}`);
       } catch (error) {
         setUiHint(error instanceof Error ? error.message : "Не удалось отправить файл");
@@ -3753,7 +3780,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               originalMimeType: blobMimeType
             });
             const message = backendMessageToChatMessage(created, token);
-            appendMessage(dialogId, message, getDialogSubtitleFromMessage(message));
+            appendSentBackendMessage(dialogId, message);
             setUiHint("Голосовое отправлено");
           } catch (error) {
             setUiHint(error instanceof Error ? error.message : "Не удалось отправить голосовое");
@@ -3897,7 +3924,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               originalMimeType: blobMimeType
             });
             const message = backendMessageToChatMessage(created, token);
-            appendMessage(dialogId, message, getDialogSubtitleFromMessage(message));
+            appendSentBackendMessage(dialogId, message);
             setUiHint("Кружок отправлен");
           } catch (error) {
             setUiHint(error instanceof Error ? error.message : "Не удалось отправить кружок");
