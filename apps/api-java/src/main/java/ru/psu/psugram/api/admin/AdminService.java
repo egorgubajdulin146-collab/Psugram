@@ -1,7 +1,10 @@
 package ru.psu.psugram.api.admin;
 
+import java.time.OffsetDateTime;
 import java.util.Comparator;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,17 +17,23 @@ import ru.psu.psugram.api.chat.ChatDialogRepository;
 import ru.psu.psugram.api.chat.ChatMemberRepository;
 import ru.psu.psugram.api.chat.ChatService;
 import ru.psu.psugram.api.chat.ChatType;
+import ru.psu.psugram.api.message.ChatMessage;
 import ru.psu.psugram.api.message.ChatMessageRepository;
+import ru.psu.psugram.api.message.MessageModerationStatus;
+import ru.psu.psugram.api.realtime.RealtimeHub;
 import ru.psu.psugram.api.shared.error.ApiException;
 
 @Service
 public class AdminService {
+  private static final Logger LOGGER = LoggerFactory.getLogger(AdminService.class);
+
   private final SystemAdminService systemAdminService;
   private final UserAccountRepository users;
   private final ChatDialogRepository chats;
   private final ChatMemberRepository members;
   private final ChatMessageRepository messages;
   private final ChatService chatService;
+  private final RealtimeHub realtimeHub;
 
   public AdminService(
     SystemAdminService systemAdminService,
@@ -32,7 +41,8 @@ public class AdminService {
     ChatDialogRepository chats,
     ChatMemberRepository members,
     ChatMessageRepository messages,
-    ChatService chatService
+    ChatService chatService,
+    RealtimeHub realtimeHub
   ) {
     this.systemAdminService = systemAdminService;
     this.users = users;
@@ -40,6 +50,7 @@ public class AdminService {
     this.members = members;
     this.messages = messages;
     this.chatService = chatService;
+    this.realtimeHub = realtimeHub;
   }
 
   public boolean isAdmin(UserAccount user) {
@@ -115,6 +126,104 @@ public class AdminService {
   public void deleteGroup(UserAccount currentUser, String remoteIp, String groupId) {
     systemAdminService.requireAdmin(currentUser, remoteIp);
     chatService.deleteGroup(groupId, currentUser);
+  }
+
+  @Transactional(readOnly = true)
+  public List<AdminImageModerationDto> pendingImages(UserAccount currentUser, String remoteIp) {
+    systemAdminService.requireAdmin(currentUser, remoteIp);
+    return messages.findImageAttachmentsByModerationStatus(MessageModerationStatus.PENDING_MODERATION).stream()
+      .limit(100)
+      .map(AdminImageModerationDto::from)
+      .toList();
+  }
+
+  @Transactional
+  public AdminImageModerationDto approveImage(UserAccount currentUser, String remoteIp, String messageId, String reason) {
+    return moderateImage(currentUser, remoteIp, messageId, MessageModerationStatus.APPROVED, reason);
+  }
+
+  @Transactional
+  public AdminImageModerationDto rejectImage(UserAccount currentUser, String remoteIp, String messageId, String reason) {
+    return moderateImage(currentUser, remoteIp, messageId, MessageModerationStatus.REJECTED, reason);
+  }
+
+  @Transactional(readOnly = true)
+  public AdminDirectChatViewDto directChat(UserAccount currentUser, String remoteIp, String firstUserId, String secondUserId) {
+    systemAdminService.requireAdmin(currentUser, remoteIp);
+    UserAccount firstUser = findUser(firstUserId);
+    UserAccount secondUser = findUser(secondUserId);
+    if (firstUser.getId().equals(secondUser.getId())) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Нужно указать двух разных пользователей");
+    }
+
+    ChatDialog chat = members.findDirectChatsBetween(firstUser, secondUser).stream()
+      .findFirst()
+      .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Личный чат между пользователями не найден"));
+
+    LOGGER.info(
+      "Admin {} viewed direct chat {} between {} and {} from {}",
+      currentUser.getId(),
+      chat.getId(),
+      firstUser.getId(),
+      secondUser.getId(),
+      remoteIp
+    );
+
+    return new AdminDirectChatViewDto(
+      chat.getId(),
+      firstUser.getId(),
+      secondUser.getId(),
+      messages.findByChatOrderByCreatedAtAsc(chat).stream()
+        .map(AdminDirectChatMessageDto::from)
+        .toList()
+    );
+  }
+
+  private AdminImageModerationDto moderateImage(
+    UserAccount currentUser,
+    String remoteIp,
+    String messageId,
+    MessageModerationStatus status,
+    String reason
+  ) {
+    systemAdminService.requireAdmin(currentUser, remoteIp);
+    ChatMessage message = messages.findById(messageId)
+      .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Сообщение не найдено"));
+    if (message.getStoredFileName() == null || !isImage(message)) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Модерировать через этот endpoint можно только изображения");
+    }
+
+    message.setModerationStatus(status);
+    message.setModerationReason(normalizeModerationReason(status, reason));
+    message.setModeratedByUserId(currentUser.getId());
+    message.setModeratedAt(OffsetDateTime.now());
+    ChatMessage saved = messages.save(message);
+    realtimeHub.broadcastChatUpdated(saved.getChat(), "message.moderation", currentUser.getId(), saved.getId());
+    return AdminImageModerationDto.from(saved);
+  }
+
+  private UserAccount findUser(String userId) {
+    String normalized = normalizeQuery(userId);
+    if (normalized.isBlank()) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Нужно указать ID пользователя");
+    }
+    return users.findById(normalized)
+      .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Пользователь не найден: " + normalized));
+  }
+
+  private boolean isImage(ChatMessage message) {
+    String mimeType = message.getMimeType() == null ? "" : message.getMimeType().toLowerCase();
+    return "image".equals(message.getKind()) || mimeType.startsWith("image/");
+  }
+
+  private String normalizeModerationReason(MessageModerationStatus status, String reason) {
+    String normalized = reason == null ? "" : reason.trim();
+    if (!normalized.isBlank()) {
+      return normalized.length() > 240 ? normalized.substring(0, 240) : normalized;
+    }
+    return status == MessageModerationStatus.APPROVED
+      ? "Изображение одобрено администратором"
+      : "Изображение отклонено: запрещённый контент";
   }
 
   private static String normalizeQuery(String query) {

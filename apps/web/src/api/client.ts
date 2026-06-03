@@ -95,6 +95,8 @@ export type BackendMessage = {
   fileSize: number | null;
   mediaUrl: string | null;
   mimeType: string | null;
+  moderationStatus: "APPROVED" | "PENDING_MODERATION" | "REJECTED";
+  moderationReason: string | null;
   replyToMessageId: string | null;
   pinned: boolean;
   reactions: BackendMessageReaction[];
@@ -143,6 +145,40 @@ export type AdminChat = {
   ownerHandle: string;
   memberCount: number;
   createdAt: string;
+};
+
+export type AdminImageModeration = {
+  id: string;
+  chatId: string;
+  senderUserId: string;
+  senderName: string;
+  fileName: string | null;
+  fileSize: number | null;
+  mediaUrl: string;
+  mimeType: string | null;
+  moderationStatus: "APPROVED" | "PENDING_MODERATION" | "REJECTED";
+  moderationReason: string | null;
+  createdAt: string;
+};
+
+export type AdminDirectChatMessage = {
+  id: string;
+  senderUserId: string;
+  senderName: string;
+  kind: BackendMessage["kind"];
+  text: string;
+  fileName: string | null;
+  mimeType: string | null;
+  moderationStatus: BackendMessage["moderationStatus"];
+  createdAt: string;
+  editedAt: string | null;
+};
+
+export type AdminDirectChatView = {
+  chatId: string;
+  firstUserId: string;
+  secondUserId: string;
+  messages: AdminDirectChatMessage[];
 };
 
 function buildApiUrl(path: string): string {
@@ -403,6 +439,34 @@ export function deleteAdminGroup(token: string, groupId: string) {
     method: "DELETE",
     token
   });
+}
+
+export function listAdminPendingImages(token: string) {
+  return request<AdminImageModeration[]>("/api/admin/moderation/images", { token });
+}
+
+export function approveAdminImage(token: string, messageId: string, reason?: string) {
+  return request<AdminImageModeration>(`/api/admin/moderation/images/${messageId}/approve`, {
+    method: "POST",
+    token,
+    body: { reason }
+  });
+}
+
+export function rejectAdminImage(token: string, messageId: string, reason?: string) {
+  return request<AdminImageModeration>(`/api/admin/moderation/images/${messageId}/reject`, {
+    method: "POST",
+    token,
+    body: { reason }
+  });
+}
+
+export function getAdminDirectChat(token: string, firstUserId: string, secondUserId: string) {
+  const params = new URLSearchParams({
+    firstUserId,
+    secondUserId
+  });
+  return request<AdminDirectChatView>(`/api/admin/direct-chat?${params.toString()}`, { token });
 }
 
 export function listBackendMessages(token: string, chatId: string) {

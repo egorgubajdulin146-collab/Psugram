@@ -20,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import ru.psu.psugram.api.auth.SystemAdminService;
 import ru.psu.psugram.api.auth.UserAccount;
 import ru.psu.psugram.api.chat.ChatDialog;
 import ru.psu.psugram.api.chat.ChatService;
@@ -38,6 +39,8 @@ public class MessageService {
   private final ChatMessageRepository messages;
   private final ObjectMapper objectMapper;
   private final RealtimeHub realtimeHub;
+  private final ProfanityFilterService profanityFilter;
+  private final SystemAdminService systemAdminService;
   private final Path attachmentStorageDir;
 
   public MessageService(
@@ -45,12 +48,16 @@ public class MessageService {
     ChatMessageRepository messages,
     ObjectMapper objectMapper,
     RealtimeHub realtimeHub,
+    ProfanityFilterService profanityFilter,
+    SystemAdminService systemAdminService,
     @Value("${psugram.uploads.message-attachments-dir:./data/message-attachments}") String attachmentStorageDir
   ) {
     this.chatService = chatService;
     this.messages = messages;
     this.objectMapper = objectMapper;
     this.realtimeHub = realtimeHub;
+    this.profanityFilter = profanityFilter;
+    this.systemAdminService = systemAdminService;
     this.attachmentStorageDir = Path.of(attachmentStorageDir).toAbsolutePath().normalize();
   }
 
@@ -82,7 +89,7 @@ public class MessageService {
     ChatMessage message = messages.save(new ChatMessage(
       chat,
       user,
-      request.text().trim(),
+      profanityFilter.mask(request.text().trim()),
       request.replyToMessageId(),
       normalizeTextKind(request.kind())
     ));
@@ -107,7 +114,8 @@ public class MessageService {
       throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "Файл слишком большой");
     }
 
-    String kind = normalizeAttachmentKind(requestedKind, file.getContentType());
+    String normalizedMimeType = normalizeMimeType(file.getContentType());
+    String kind = normalizeAttachmentKind(requestedKind, normalizedMimeType);
     String originalName = sanitizeFileName(file.getOriginalFilename());
     String extension = extensionFrom(originalName);
     String storedFileName = UUID.randomUUID() + extension;
@@ -131,20 +139,35 @@ public class MessageService {
       kind,
       originalName,
       storedFileName,
-      normalizeMimeType(file.getContentType()),
+      normalizedMimeType,
       file.getSize(),
       normalizeDuration(kind, durationSec)
     ));
+    if (isImageMessage(message)) {
+      message.setModerationStatus(MessageModerationStatus.PENDING_MODERATION);
+      message.setModerationReason("Ожидает проверки администратором: порнография, наркотики, оружие.");
+      message = messages.save(message);
+    }
 
     realtimeHub.broadcastChatUpdated(chat, "message.attachment", user.getId(), message.getId());
     return toDto(message, user);
   }
 
   @Transactional(readOnly = true)
-  public AttachmentDownload getAttachment(UserAccount user, String messageId) {
-    ChatMessage message = requireMemberMessage(user, messageId);
+  public AttachmentDownload getAttachment(UserAccount user, String remoteIp, String messageId) {
+    ChatMessage message = messages.findById(messageId)
+      .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Сообщение не найдено"));
+    boolean admin = systemAdminService.isAdmin(user, remoteIp);
+    if (!admin) {
+      chatService.requireMemberChat(message.getChat().getId(), user);
+    }
     if (message.getStoredFileName() == null || message.getStoredFileName().isBlank()) {
       throw new ApiException(HttpStatus.NOT_FOUND, "Вложение не найдено");
+    }
+    if (isImageMessage(message)
+      && message.getModerationStatus() != MessageModerationStatus.APPROVED
+      && !admin) {
+      throw new ApiException(HttpStatus.FORBIDDEN, "Изображение ещё не одобрено модератором");
     }
 
     Path path = attachmentStorageDir.resolve(message.getStoredFileName()).normalize();
@@ -162,7 +185,7 @@ public class MessageService {
   @Transactional
   public MessageDto edit(UserAccount user, String messageId, EditMessageRequest request) {
     ChatMessage message = requireOwnMessage(user, messageId);
-    message.setText(request.text().trim());
+    message.setText(profanityFilter.mask(request.text().trim()));
     ChatMessage saved = messages.save(message);
     realtimeHub.broadcastChatUpdated(saved.getChat(), "message.edit", user.getId(), saved.getId());
     return toDto(saved, user);
@@ -187,7 +210,7 @@ public class MessageService {
     ChatMessage forwarded = messages.save(new ChatMessage(
       targetChat,
       user,
-      source.getText(),
+      profanityFilter.mask(source.getText()),
       null,
       source.getKind()
     ));
@@ -249,6 +272,11 @@ public class MessageService {
 
   private MessageDto toDto(ChatMessage message, UserAccount user) {
     return MessageDto.from(message, user.getId(), toReactionDtos(message, user.getId()));
+  }
+
+  private boolean isImageMessage(ChatMessage message) {
+    String mimeType = message.getMimeType() == null ? "" : message.getMimeType().toLowerCase(Locale.ROOT);
+    return "image".equals(message.getKind()) || mimeType.startsWith("image/");
   }
 
   private List<MessageReactionDto> toReactionDtos(ChatMessage message, String currentUserId) {

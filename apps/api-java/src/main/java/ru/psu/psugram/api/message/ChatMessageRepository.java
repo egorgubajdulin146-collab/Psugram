@@ -13,6 +13,17 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, String
 
   @Query("""
     select m from ChatMessage m
+    where m.storedFileName is not null
+      and m.moderationStatus = :status
+      and lower(coalesce(m.mimeType, '')) like 'image/%'
+    order by m.createdAt asc
+  """)
+  List<ChatMessage> findImageAttachmentsByModerationStatus(
+    @Param("status") MessageModerationStatus status
+  );
+
+  @Query("""
+    select m from ChatMessage m
     where m.chat = :chat
       and lower(m.text) like lower(concat('%', :query, '%'))
     order by m.createdAt asc

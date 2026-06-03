@@ -1,5 +1,6 @@
 package ru.psu.psugram.api.message;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -81,16 +82,31 @@ public class MessageController {
   public ResponseEntity<Resource> downloadAttachment(
     @RequestHeader(value = "Authorization", required = false) String authorization,
     @RequestParam(required = false) String token,
-    @PathVariable String messageId
+    @PathVariable String messageId,
+    HttpServletRequest request
   ) {
     String authValue = authorization != null ? authorization : token == null ? null : "Bearer " + token;
-    AttachmentDownload download = messageService.getAttachment(authService.requireUser(authValue), messageId);
+    AttachmentDownload download = messageService.getAttachment(authService.requireUser(authValue), clientIp(request), messageId);
     String encodedName = URLEncoder.encode(download.fileName(), StandardCharsets.UTF_8).replace("+", "%20");
 
     return ResponseEntity.ok()
       .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename*=UTF-8''" + encodedName)
       .contentType(MediaType.parseMediaType(download.mimeType()))
       .body(new FileSystemResource(download.path()));
+  }
+
+  private static String clientIp(HttpServletRequest request) {
+    String realIp = request.getHeader("X-Real-IP");
+    if (realIp != null && !realIp.isBlank()) {
+      return realIp.trim();
+    }
+
+    String forwardedFor = request.getHeader("X-Forwarded-For");
+    if (forwardedFor != null && !forwardedFor.isBlank()) {
+      return forwardedFor.split(",")[0].trim();
+    }
+
+    return request.getRemoteAddr();
   }
 
   @PatchMapping("/{messageId}")

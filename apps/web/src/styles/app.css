@@ -1375,6 +1375,11 @@
   cursor: pointer;
 }
 
+.moderated-file-card {
+  cursor: default;
+  opacity: 0.86;
+}
+
 .telegram-file-icon {
   inline-size: 44px;
   block-size: 44px;
@@ -3252,6 +3257,40 @@
 
 .admin-row-main small {
   color: var(--text-subtle);
+}
+
+.admin-moderation-row {
+  grid-template-columns: 84px minmax(0, 1fr) auto auto;
+}
+
+.admin-image-preview {
+  inline-size: 84px;
+  block-size: 64px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface-strong);
+  cursor: pointer;
+}
+
+.admin-image-preview img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.admin-dm-list {
+  max-block-size: min(420px, 50vh);
+}
+
+.admin-dm-message {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.admin-dm-message .admin-row-main span {
+  overflow-wrap: anywhere;
 }
 
 .profile-modal-actions {

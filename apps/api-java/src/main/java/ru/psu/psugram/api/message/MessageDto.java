@@ -15,6 +15,8 @@ public record MessageDto(
   Long fileSize,
   String mediaUrl,
   String mimeType,
+  String moderationStatus,
+  String moderationReason,
   String replyToMessageId,
   boolean pinned,
   List<MessageReactionDto> reactions,
@@ -33,8 +35,10 @@ public record MessageDto(
       message.getDurationSec(),
       message.getFileName(),
       message.getFileSize(),
-      message.getStoredFileName() == null ? null : "/api/messages/" + message.getId() + "/attachment",
+      mediaUrl(message),
       message.getMimeType(),
+      message.getModerationStatus().name(),
+      message.getModerationReason(),
       message.getReplyToMessageId(),
       message.isPinned(),
       reactions,
@@ -42,5 +46,22 @@ public record MessageDto(
       message.getEditedAt(),
       message.getSender().getId().equals(currentUserId)
     );
+  }
+
+  private static String mediaUrl(ChatMessage message) {
+    if (message.getStoredFileName() == null) {
+      return null;
+    }
+
+    if (isImage(message) && message.getModerationStatus() != MessageModerationStatus.APPROVED) {
+      return null;
+    }
+
+    return "/api/messages/" + message.getId() + "/attachment";
+  }
+
+  private static boolean isImage(ChatMessage message) {
+    return "image".equals(message.getKind())
+      || (message.getMimeType() != null && message.getMimeType().toLowerCase().startsWith("image/"));
   }
 }
