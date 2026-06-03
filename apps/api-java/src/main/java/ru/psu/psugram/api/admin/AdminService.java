@@ -208,6 +208,7 @@ public class AdminService {
       throw new ApiException(HttpStatus.BAD_REQUEST, "Нужно указать ID пользователя");
     }
     return users.findById(normalized)
+      .or(() -> users.findByHandle(normalized.toLowerCase()))
       .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Пользователь не найден: " + normalized));
   }
 

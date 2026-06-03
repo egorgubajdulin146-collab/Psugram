@@ -6450,6 +6450,30 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                       >
                         {item.banned ? "Разбан" : "Бан"}
                       </Button>
+                      <Button
+                        type="button"
+                        size="xs"
+                        radius="md"
+                        variant="subtle"
+                        onClick={() => {
+                          setAdminDmFirstUserId(item.id);
+                          setAdminPanelTab("dm-view");
+                        }}
+                      >
+                        В чат 1
+                      </Button>
+                      <Button
+                        type="button"
+                        size="xs"
+                        radius="md"
+                        variant="subtle"
+                        onClick={() => {
+                          setAdminDmSecondUserId(item.id);
+                          setAdminPanelTab("dm-view");
+                        }}
+                      >
+                        В чат 2
+                      </Button>
                     </div>
                   ))
                 )}
@@ -6501,13 +6525,18 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
           {adminPanelTab === "moderation" ? (
             <Stack gap="sm">
-              <Text size="sm" c="dimmed">
-                Ручная проверка изображений: отсутствие порнографии, наркотиков и оружия.
-              </Text>
+              <Group justify="space-between" gap="sm">
+                <Text size="sm" c="dimmed">
+                  Ручная проверка новых изображений: отсутствие порнографии, наркотиков и оружия.
+                </Text>
+                <Button type="button" size="xs" radius="md" variant="light" onClick={() => void loadAdminPanelData()}>
+                  Обновить очередь
+                </Button>
+              </Group>
               <div className="admin-list">
                 {adminPendingImages.length === 0 ? (
                   <p className="admin-empty">
-                    {adminLoading ? "Загружаю изображения..." : "Очередь модерации пуста"}
+                    {adminLoading ? "Загружаю изображения..." : "Очередь пуста. В неё попадают только новые изображения после загрузки."}
                   </p>
                 ) : (
                   adminPendingImages.map((item) => (
@@ -6568,16 +6597,16 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               </Text>
               <Group gap="sm" align="flex-end">
                 <TextInput
-                  label="ID первого пользователя"
-                  placeholder="UUID или id пользователя"
+                  label="Первый пользователь"
+                  placeholder="UUID, @id или handle"
                   value={adminDmFirstUserId}
                   onChange={(event) => setAdminDmFirstUserId(event.currentTarget.value)}
                   radius="md"
                   style={{ flex: 1 }}
                 />
                 <TextInput
-                  label="ID второго пользователя"
-                  placeholder="UUID или id пользователя"
+                  label="Второй пользователь"
+                  placeholder="UUID, @id или handle"
                   value={adminDmSecondUserId}
                   onChange={(event) => setAdminDmSecondUserId(event.currentTarget.value)}
                   radius="md"

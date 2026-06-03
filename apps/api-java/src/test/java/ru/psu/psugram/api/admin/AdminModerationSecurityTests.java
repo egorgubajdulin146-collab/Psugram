@@ -84,8 +84,8 @@ class AdminModerationSecurityTests {
 
     mockMvc.perform(get("/api/admin/direct-chat")
         .header("Authorization", bearer(admin.token()))
-        .param("firstUserId", firstUser.userId())
-        .param("secondUserId", secondUser.userId()))
+        .param("firstUserId", "@first_user")
+        .param("secondUserId", "second_user"))
       .andExpect(status().isOk())
       .andExpect(jsonPath("$.chatId").value(chatId))
       .andExpect(jsonPath("$.messages[0].text").value("Сообщение с *** внутри"));

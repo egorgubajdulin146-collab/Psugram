@@ -3232,7 +3232,7 @@
   min-width: 0;
   min-block-size: 64px;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto auto auto;
+  grid-template-columns: auto minmax(0, 1fr) repeat(6, auto);
   align-items: center;
   gap: 10px;
   border: 1px solid var(--line-soft);
