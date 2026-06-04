@@ -92,56 +92,41 @@ public class AdminController {
     adminService.deleteGroup(authService.requireUser(authorization), clientIp(request), groupId);
   }
 
-  @GetMapping("/moderation/images")
-  public List<AdminImageModerationDto> pendingImages(
+  @GetMapping("/reports")
+  public List<AdminMessageReportDto> reports(
     @RequestHeader(name = "Authorization", required = false) String authorization,
     HttpServletRequest request
   ) {
-    return adminService.pendingImages(authService.requireUser(authorization), clientIp(request));
+    return adminService.reports(authService.requireUser(authorization), clientIp(request));
   }
 
-  @PostMapping("/moderation/images/{messageId}/approve")
-  public AdminImageModerationDto approveImage(
+  @PostMapping("/reports/{reportId}/resolve")
+  public AdminMessageReportDto resolveReport(
     @RequestHeader(name = "Authorization", required = false) String authorization,
-    @PathVariable String messageId,
-    @RequestBody(required = false) AdminModerationDecisionRequest body,
+    @PathVariable String reportId,
+    @RequestBody(required = false) AdminReportDecisionRequest body,
     HttpServletRequest request
   ) {
-    return adminService.approveImage(
+    return adminService.resolveReport(
       authService.requireUser(authorization),
       clientIp(request),
-      messageId,
-      body == null ? null : body.reason()
+      reportId,
+      body == null ? null : body.comment()
     );
   }
 
-  @PostMapping("/moderation/images/{messageId}/reject")
-  public AdminImageModerationDto rejectImage(
+  @PostMapping("/reports/{reportId}/dismiss")
+  public AdminMessageReportDto dismissReport(
     @RequestHeader(name = "Authorization", required = false) String authorization,
-    @PathVariable String messageId,
-    @RequestBody(required = false) AdminModerationDecisionRequest body,
+    @PathVariable String reportId,
+    @RequestBody(required = false) AdminReportDecisionRequest body,
     HttpServletRequest request
   ) {
-    return adminService.rejectImage(
+    return adminService.dismissReport(
       authService.requireUser(authorization),
       clientIp(request),
-      messageId,
-      body == null ? null : body.reason()
-    );
-  }
-
-  @GetMapping("/direct-chat")
-  public AdminDirectChatViewDto directChat(
-    @RequestHeader(name = "Authorization", required = false) String authorization,
-    @RequestParam String firstUserId,
-    @RequestParam String secondUserId,
-    HttpServletRequest request
-  ) {
-    return adminService.directChat(
-      authService.requireUser(authorization),
-      clientIp(request),
-      firstUserId,
-      secondUserId
+      reportId,
+      body == null ? null : body.comment()
     );
   }
 

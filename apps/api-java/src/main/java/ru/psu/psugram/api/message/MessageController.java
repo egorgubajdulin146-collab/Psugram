@@ -151,4 +151,17 @@ public class MessageController {
   ) {
     return messageService.toggleReaction(authService.requireUser(authorization), messageId, request);
   }
+
+  @PostMapping("/{messageId}/report")
+  public MessageReportDto report(
+    @RequestHeader(value = "Authorization", required = false) String authorization,
+    @PathVariable String messageId,
+    @RequestBody(required = false) ReportMessageRequest request
+  ) {
+    return messageService.report(
+      authService.requireUser(authorization),
+      messageId,
+      request == null ? null : request.reason()
+    );
+  }
 }

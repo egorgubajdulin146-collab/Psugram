@@ -2,8 +2,6 @@ package ru.psu.psugram.api.message;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -47,15 +45,6 @@ public class ChatMessage {
 
   private Boolean pinned;
 
-  @Enumerated(EnumType.STRING)
-  private MessageModerationStatus moderationStatus;
-
-  private String moderationReason;
-
-  private String moderatedByUserId;
-
-  private OffsetDateTime moderatedAt;
-
   @Column(length = 4000)
   private String reactionsJson;
 
@@ -79,7 +68,6 @@ public class ChatMessage {
     this.kind = kind;
     this.replyToMessageId = replyToMessageId;
     this.pinned = Boolean.FALSE;
-    this.moderationStatus = MessageModerationStatus.APPROVED;
     this.reactionsJson = "{}";
     this.createdAt = OffsetDateTime.now();
   }
@@ -105,7 +93,6 @@ public class ChatMessage {
     this.fileSize = fileSize;
     this.durationSec = durationSec;
     this.pinned = Boolean.FALSE;
-    this.moderationStatus = MessageModerationStatus.APPROVED;
     this.reactionsJson = "{}";
     this.createdAt = OffsetDateTime.now();
   }
@@ -165,38 +152,6 @@ public class ChatMessage {
 
   public void setPinned(boolean pinned) {
     this.pinned = pinned;
-  }
-
-  public MessageModerationStatus getModerationStatus() {
-    return moderationStatus == null ? MessageModerationStatus.APPROVED : moderationStatus;
-  }
-
-  public void setModerationStatus(MessageModerationStatus moderationStatus) {
-    this.moderationStatus = moderationStatus == null ? MessageModerationStatus.APPROVED : moderationStatus;
-  }
-
-  public String getModerationReason() {
-    return moderationReason;
-  }
-
-  public void setModerationReason(String moderationReason) {
-    this.moderationReason = moderationReason;
-  }
-
-  public String getModeratedByUserId() {
-    return moderatedByUserId;
-  }
-
-  public void setModeratedByUserId(String moderatedByUserId) {
-    this.moderatedByUserId = moderatedByUserId;
-  }
-
-  public OffsetDateTime getModeratedAt() {
-    return moderatedAt;
-  }
-
-  public void setModeratedAt(OffsetDateTime moderatedAt) {
-    this.moderatedAt = moderatedAt;
   }
 
   public String getReactionsJson() {

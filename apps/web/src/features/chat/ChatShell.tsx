@@ -20,6 +20,7 @@ import {
   IconChecks,
   IconCopy,
   IconCornerUpLeft,
+  IconFlag,
   IconMessageCircle2,
   IconMicrophone,
   IconMoodSmile,
@@ -47,36 +48,35 @@ import { DmCallIceCandidate, RealtimeEvent, SearchUser, SystemEmoji, User } from
 import verifyBadgeIcon from "../../assets/icons/verify-badge.png";
 import {
   AdminChat,
-  AdminDirectChatView,
-  AdminImageModeration,
+  AdminMessageReport,
   AdminOverview,
   AdminUser,
   BackendChat,
   BackendChatMember,
   BackendMessage,
   addGroupMember,
-  approveAdminImage,
   createBackendChat,
   createRealtimeSocket,
   deleteAdminGroup,
   deleteBackendGroup,
   deleteBackendMessage,
+  dismissAdminReport,
   editBackendMessage,
-  getAdminDirectChat,
   getAdminMe,
   getAdminOverview,
   getCallIceServers,
   listAdminChats,
-  listAdminPendingImages,
+  listAdminReports,
   listBackendChats,
   listBackendMessages,
   listGroupMembers,
   openBackendDirectChat,
   parseRealtimeEvent,
   removeGroupMember,
+  reportBackendMessage,
   resolveApiUrl,
   resolveMediaUrl,
-  rejectAdminImage,
+  resolveAdminReport,
   searchAdminUsers,
   searchGroupMemberCandidates,
   searchUsers,
@@ -101,8 +101,7 @@ type ThemeMode = "dark" | "light";
 type DialogType = "private" | "group";
 type MessageKind = "text" | "file" | "voice" | "video_note" | "sticker";
 type ProfileModalSection = "profile" | "settings";
-type AdminPanelTab = "overview" | "users" | "chats" | "moderation" | "dm-view";
-type MessageModerationStatus = "APPROVED" | "PENDING_MODERATION" | "REJECTED";
+type AdminPanelTab = "overview" | "users" | "chats" | "reports";
 type MobileView = "chats" | "chat" | "contacts" | "settings" | "profile";
 type CreateChatMode = "DIRECT" | "GROUP";
 type OpenedVideoNote = {
@@ -183,8 +182,6 @@ type ChatMessage = {
   fileSize: number | null;
   mediaUrl: string | null;
   mimeType: string | null;
-  moderationStatus?: MessageModerationStatus;
-  moderationReason?: string | null;
   replyTo?: MessageReplyDraft | null;
   pinned?: boolean;
   reactions?: MessageReaction[];
@@ -475,12 +472,6 @@ function getDialogSubtitleFromMessage(message: ChatMessage): string {
   }
 
   if (message.kind === "file") {
-    if (message.mimeType?.startsWith("image/") && message.moderationStatus === "PENDING_MODERATION") {
-      return "Изображение ожидает модерации";
-    }
-    if (message.mimeType?.startsWith("image/") && message.moderationStatus === "REJECTED") {
-      return "Изображение отклонено модерацией";
-    }
     return `Файл: ${message.fileName ?? "вложение"}`;
   }
 
@@ -588,8 +579,6 @@ function backendMessageToChatMessage(message: BackendMessage, token: string): Ch
     fileSize: message.fileSize,
     mediaUrl,
     mimeType: message.mimeType,
-    moderationStatus: message.moderationStatus ?? "APPROVED",
-    moderationReason: message.moderationReason ?? null,
     replyTo: null,
     pinned: message.pinned,
     reactions: message.reactions ?? []
@@ -1166,10 +1155,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null);
   const [adminUsers, setAdminUsers] = useState<AdminUser[]>([]);
   const [adminChats, setAdminChats] = useState<AdminChat[]>([]);
-  const [adminPendingImages, setAdminPendingImages] = useState<AdminImageModeration[]>([]);
-  const [adminDmFirstUserId, setAdminDmFirstUserId] = useState("");
-  const [adminDmSecondUserId, setAdminDmSecondUserId] = useState("");
-  const [adminDirectChat, setAdminDirectChat] = useState<AdminDirectChatView | null>(null);
+  const [adminReports, setAdminReports] = useState<AdminMessageReport[]>([]);
   const [adminSearch, setAdminSearch] = useState("");
   const [adminLoading, setAdminLoading] = useState(false);
   const [adminActionLoading, setAdminActionLoading] = useState<string | null>(null);
@@ -4025,16 +4011,16 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
     setAdminLoading(true);
     try {
-      const [overview, usersResult, chatsResult, pendingImages] = await Promise.all([
+      const [overview, usersResult, chatsResult, reports] = await Promise.all([
         getAdminOverview(token),
         searchAdminUsers(token, query),
         listAdminChats(token),
-        listAdminPendingImages(token)
+        listAdminReports(token)
       ]);
       setAdminOverview(overview);
       setAdminUsers(usersResult);
       setAdminChats(chatsResult);
-      setAdminPendingImages(pendingImages);
+      setAdminReports(reports);
     } catch (error) {
       setUiHint(error instanceof Error ? error.message : "Не удалось загрузить админ-панель");
     } finally {
@@ -4117,43 +4103,37 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     }
   }
 
-  async function handleAdminModerateImage(messageId: string, decision: "approve" | "reject") {
-    setAdminActionLoading(`${decision}:${messageId}`);
+  async function handleAdminReviewReport(reportId: string, decision: "resolve" | "dismiss") {
+    setAdminActionLoading(`${decision}:${reportId}`);
     try {
-      if (decision === "approve") {
-        await approveAdminImage(token, messageId, "Одобрено: запрещённый контент не обнаружен");
-        setUiHint("Изображение одобрено");
+      if (decision === "resolve") {
+        await resolveAdminReport(token, reportId, "Нарушение подтверждено администратором");
+        setUiHint("Жалоба подтверждена");
       } else {
-        await rejectAdminImage(token, messageId, "Отклонено: возможно запрещённый контент");
-        setUiHint("Изображение отклонено");
+        await dismissAdminReport(token, reportId, "Нарушение не подтверждено администратором");
+        setUiHint("Жалоба отклонена");
       }
-      setAdminPendingImages((items) => items.filter((item) => item.id !== messageId));
+      setAdminReports((items) => items.filter((item) => item.id !== reportId));
     } catch (error) {
-      setUiHint(error instanceof Error ? error.message : "Не удалось изменить статус изображения");
+      setUiHint(error instanceof Error ? error.message : "Не удалось рассмотреть жалобу");
     } finally {
       setAdminActionLoading(null);
     }
   }
 
-  async function handleAdminLoadDirectChat() {
-    const firstUserId = adminDmFirstUserId.trim();
-    const secondUserId = adminDmSecondUserId.trim();
-    if (!firstUserId || !secondUserId) {
-      setUiHint("Укажите два ID пользователя");
+  async function handleReportMessage(message: ChatMessage) {
+    if (!selectedDialog || !isBackendDialogId(selectedDialog.id)) {
+      setUiHint("Жалобы доступны только для сообщений, сохранённых на сервере");
       return;
     }
-
-    setAdminActionLoading("dm-view");
     try {
-      const result = await getAdminDirectChat(token, firstUserId, secondUserId);
-      setAdminDirectChat(result);
-      setUiHint("Личный чат загружен только для админского просмотра");
+      await reportBackendMessage(token, message.id);
+      setUiHint("Жалоба отправлена администратору");
     } catch (error) {
-      setAdminDirectChat(null);
-      setUiHint(error instanceof Error ? error.message : "Не удалось загрузить личный чат");
-    } finally {
-      setAdminActionLoading(null);
+      setUiHint(error instanceof Error ? error.message : "Не удалось отправить жалобу");
     }
+    setSelectedMessageId(null);
+    setMessageContextMenu(null);
   }
 
   function handleOpenSelectedProfile() {
@@ -4503,27 +4483,6 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     }
 
     if (message.kind === "file") {
-      if (message.mimeType?.startsWith("image/") && message.moderationStatus !== "APPROVED") {
-        return (
-          <>
-            {replyBlock}
-            <div className="telegram-file-card moderated-file-card">
-              <span className="telegram-file-icon" aria-hidden="true">
-                <span />
-              </span>
-              <span className="telegram-file-copy">
-                <strong>
-                  {message.moderationStatus === "REJECTED"
-                    ? "Изображение отклонено модерацией"
-                    : "Изображение ожидает модерации"}
-                </strong>
-                <small>{message.moderationReason ?? "Проверка: порнография, наркотики, оружие"}</small>
-              </span>
-            </div>
-          </>
-        );
-      }
-
       if (message.mediaUrl && message.mimeType?.startsWith("image/")) {
         return (
           <>
@@ -5781,6 +5740,11 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               <button type="button" onClick={() => handleOpenForward(contextMenuMessage)}>
                 Переслать
               </button>
+              {!contextMenuMessage.mine ? (
+                <button type="button" className="danger" onClick={() => void handleReportMessage(contextMenuMessage)}>
+                  Жалоба
+                </button>
+              ) : null}
               {contextMenuMessage.mine ? (
                 <button
                   type="button"
@@ -6376,8 +6340,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               { label: "Обзор", value: "overview" },
               { label: "Пользователи", value: "users" },
               { label: "Чаты", value: "chats" },
-              { label: "Модерация", value: "moderation" },
-              { label: "Личный чат", value: "dm-view" }
+              { label: "Жалобы", value: "reports" }
             ]}
           />
 
@@ -6450,30 +6413,6 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                       >
                         {item.banned ? "Разбан" : "Бан"}
                       </Button>
-                      <Button
-                        type="button"
-                        size="xs"
-                        radius="md"
-                        variant="subtle"
-                        onClick={() => {
-                          setAdminDmFirstUserId(item.id);
-                          setAdminPanelTab("dm-view");
-                        }}
-                      >
-                        В чат 1
-                      </Button>
-                      <Button
-                        type="button"
-                        size="xs"
-                        radius="md"
-                        variant="subtle"
-                        onClick={() => {
-                          setAdminDmSecondUserId(item.id);
-                          setAdminPanelTab("dm-view");
-                        }}
-                      >
-                        В чат 2
-                      </Button>
                     </div>
                   ))
                 )}
@@ -6523,120 +6462,82 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             </div>
           ) : null}
 
-          {adminPanelTab === "moderation" ? (
+          {adminPanelTab === "reports" ? (
             <Stack gap="sm">
               <Group justify="space-between" gap="sm">
                 <Text size="sm" c="dimmed">
-                  Ручная проверка новых изображений: отсутствие порнографии, наркотиков и оружия.
+                  Администратор видит только сообщения и вложения, на которые пользователи отправили жалобу.
                 </Text>
                 <Button type="button" size="xs" radius="md" variant="light" onClick={() => void loadAdminPanelData()}>
-                  Обновить очередь
+                  Обновить
                 </Button>
               </Group>
               <div className="admin-list">
-                {adminPendingImages.length === 0 ? (
+                {adminReports.length === 0 ? (
                   <p className="admin-empty">
-                    {adminLoading ? "Загружаю изображения..." : "Очередь пуста. В неё попадают только новые изображения после загрузки."}
+                    {adminLoading ? "Загружаю жалобы..." : "Новых жалоб нет"}
                   </p>
                 ) : (
-                  adminPendingImages.map((item) => (
+                  adminReports.map((item) => (
                     <div key={item.id} className="admin-row admin-moderation-row">
-                      <button
-                        type="button"
-                        className="admin-image-preview"
-                        onClick={() => {
-                          handleOpenImage({
-                            id: item.id,
-                            url: resolveMediaUrl(item.mediaUrl, token),
-                            title: item.fileName ?? "Изображение"
-                          });
-                        }}
-                      >
-                        <img src={resolveMediaUrl(item.mediaUrl, token)} alt={item.fileName ?? "Изображение"} />
-                      </button>
+                      {item.mediaUrl && item.mimeType?.startsWith("image/") ? (
+                        <button
+                          type="button"
+                          className="admin-image-preview"
+                          onClick={() => {
+                            handleOpenImage({
+                              id: item.messageId,
+                              url: resolveMediaUrl(item.mediaUrl as string, token),
+                              title: item.fileName ?? "Изображение"
+                            });
+                          }}
+                        >
+                          <img src={resolveMediaUrl(item.mediaUrl, token)} alt={item.fileName ?? "Изображение"} />
+                        </button>
+                      ) : (
+                        <Avatar radius="xl" color="red">
+                          <IconFlag size={18} />
+                        </Avatar>
+                      )}
                       <span className="admin-row-main">
-                        <strong>{item.fileName ?? "Изображение"}</strong>
+                        <strong>{item.text || item.fileName || "Вложение"}</strong>
                         <small>
-                          От @{item.senderName} · {formatBytes(item.fileSize)} · чат {item.chatId}
+                          Автор: {item.senderName} · жалоба от {item.reporterName}
                         </small>
-                        <small>{item.moderationReason ?? "Ожидает проверки"}</small>
+                        <small>{item.reason} · {formatBackendTime(item.createdAt)}</small>
+                        {item.fileName ? <small>{item.fileName} · {formatBytes(item.fileSize)}</small> : null}
+                        {item.mediaUrl && !item.mimeType?.startsWith("image/") ? (
+                          <a
+                            href={resolveMediaUrl(item.mediaUrl, token)}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Открыть вложение
+                          </a>
+                        ) : null}
                       </span>
-                      <Button
-                        type="button"
-                        size="xs"
-                        radius="md"
-                        color="green"
-                        variant="light"
-                        disabled={adminActionLoading === `approve:${item.id}`}
-                        onClick={() => void handleAdminModerateImage(item.id, "approve")}
-                      >
-                        Одобрить
-                      </Button>
                       <Button
                         type="button"
                         size="xs"
                         radius="md"
                         color="red"
                         variant="light"
-                        disabled={adminActionLoading === `reject:${item.id}`}
-                        onClick={() => void handleAdminModerateImage(item.id, "reject")}
+                        disabled={adminActionLoading === `resolve:${item.id}`}
+                        onClick={() => void handleAdminReviewReport(item.id, "resolve")}
+                      >
+                        Нарушение
+                      </Button>
+                      <Button
+                        type="button"
+                        size="xs"
+                        radius="md"
+                        color="gray"
+                        variant="light"
+                        disabled={adminActionLoading === `dismiss:${item.id}`}
+                        onClick={() => void handleAdminReviewReport(item.id, "dismiss")}
                       >
                         Отклонить
                       </Button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </Stack>
-          ) : null}
-
-          {adminPanelTab === "dm-view" ? (
-            <Stack gap="sm">
-              <Text size="sm" c="dimmed">
-                Инструмент модерации: просмотр личного DIRECT-чата по двум ID доступен только системному администратору и логируется на backend.
-              </Text>
-              <Group gap="sm" align="flex-end">
-                <TextInput
-                  label="Первый пользователь"
-                  placeholder="UUID, @id или handle"
-                  value={adminDmFirstUserId}
-                  onChange={(event) => setAdminDmFirstUserId(event.currentTarget.value)}
-                  radius="md"
-                  style={{ flex: 1 }}
-                />
-                <TextInput
-                  label="Второй пользователь"
-                  placeholder="UUID, @id или handle"
-                  value={adminDmSecondUserId}
-                  onChange={(event) => setAdminDmSecondUserId(event.currentTarget.value)}
-                  radius="md"
-                  style={{ flex: 1 }}
-                />
-                <Button
-                  type="button"
-                  radius="md"
-                  loading={adminActionLoading === "dm-view"}
-                  onClick={() => void handleAdminLoadDirectChat()}
-                >
-                  Открыть
-                </Button>
-              </Group>
-              <div className="admin-list admin-dm-list">
-                {!adminDirectChat ? (
-                  <p className="admin-empty">Введите два ID и откройте личный чат</p>
-                ) : adminDirectChat.messages.length === 0 ? (
-                  <p className="admin-empty">В этом чате пока нет сообщений</p>
-                ) : (
-                  adminDirectChat.messages.map((message) => (
-                    <div key={message.id} className="admin-row admin-dm-message">
-                      <span className="admin-row-main">
-                        <strong>{message.senderName}</strong>
-                        <small>
-                          id: {message.senderUserId} · {formatBackendTime(message.editedAt ?? message.createdAt)} · {message.kind}
-                          {message.moderationStatus !== "APPROVED" ? ` · ${message.moderationStatus}` : ""}
-                        </small>
-                        <span>{message.text || message.fileName || "Вложение"}</span>
-                      </span>
                     </div>
                   ))
                 )}

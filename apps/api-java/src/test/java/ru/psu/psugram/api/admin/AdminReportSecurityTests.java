@@ -1,6 +1,5 @@
 package ru.psu.psugram.api.admin;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -21,7 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-class AdminModerationSecurityTests {
+class AdminReportSecurityTests {
   @Autowired
   private MockMvc mockMvc;
 
@@ -29,7 +28,7 @@ class AdminModerationSecurityTests {
   private ObjectMapper objectMapper;
 
   @Test
-  void regularUsersCannotUseAdminChatViewAndImagesRequireModeration() throws Exception {
+  void adminsCanViewOnlyReportedMessagesAndAttachmentsAreVisibleWithoutPremoderation() throws Exception {
     AuthData firstUser = register("+79000000001", "First User");
     AuthData secondUser = register("+79000000002", "Second User");
     AuthData admin = register("+79000000003", "psuadm7q9x2k4v8r");
@@ -45,79 +44,103 @@ class AdminModerationSecurityTests {
       .getResponse()
       .getContentAsString()).path("id").asText();
 
-    mockMvc.perform(post("/api/messages/chat/{chatId}", chatId)
+    String textMessageId = objectMapper.readTree(mockMvc.perform(post("/api/messages/chat/{chatId}", chatId)
         .header("Authorization", bearer(firstUser.token()))
         .contentType(MediaType.APPLICATION_JSON)
         .content("""
           {"text":"Сообщение с сука внутри","kind":"text"}
         """))
       .andExpect(status().isOk())
-      .andExpect(jsonPath("$.text").value("Сообщение с *** внутри"));
-
-    MockMultipartFile image = new MockMultipartFile(
-      "file",
-      "photo.png",
-      "image/png",
-      new byte[] { 1, 2, 3, 4 }
-    );
-    JsonNode imageMessage = objectMapper.readTree(mockMvc.perform(multipart("/api/messages/chat/{chatId}/attachments", chatId)
-        .file(image)
-        .param("messageType", "image")
-        .header("Authorization", bearer(firstUser.token())))
-      .andExpect(status().isOk())
-      .andExpect(jsonPath("$.moderationStatus").value("PENDING_MODERATION"))
-      .andExpect(jsonPath("$.mediaUrl").doesNotExist())
+      .andExpect(jsonPath("$.text").value("Сообщение с *** внутри"))
       .andReturn()
       .getResponse()
-      .getContentAsString());
-    String imageMessageId = imageMessage.path("id").asText();
+      .getContentAsString()).path("id").asText();
+
+    String imageMessageId = uploadImage(chatId, firstUser.token(), "photo.png");
+    String unreportedImageMessageId = uploadImage(chatId, firstUser.token(), "other.png");
 
     mockMvc.perform(get("/api/messages/{messageId}/attachment", imageMessageId)
         .header("Authorization", bearer(secondUser.token())))
-      .andExpect(status().isForbidden());
+      .andExpect(status().isOk());
 
-    mockMvc.perform(get("/api/admin/direct-chat")
-        .header("Authorization", bearer(secondUser.token()))
-        .param("firstUserId", firstUser.userId())
-        .param("secondUserId", secondUser.userId()))
+    mockMvc.perform(get("/api/messages/{messageId}/attachment", unreportedImageMessageId)
+        .header("Authorization", bearer(admin.token())))
       .andExpect(status().isForbidden());
 
     mockMvc.perform(get("/api/admin/direct-chat")
         .header("Authorization", bearer(admin.token()))
-        .param("firstUserId", "@first_user")
-        .param("secondUserId", "second_user"))
-      .andExpect(status().isOk())
-      .andExpect(jsonPath("$.chatId").value(chatId))
-      .andExpect(jsonPath("$.messages[0].text").value("Сообщение с *** внутри"));
+        .param("firstUserId", firstUser.userId())
+        .param("secondUserId", secondUser.userId()))
+      .andExpect(status().isNotFound());
 
-    String pendingPayload = mockMvc.perform(get("/api/admin/moderation/images")
+    mockMvc.perform(post("/api/messages/{messageId}/report", textMessageId)
+        .header("Authorization", bearer(secondUser.token()))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content("""
+          {"reason":"Оскорбление"}
+        """))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.status").value("PENDING"));
+
+    mockMvc.perform(post("/api/messages/{messageId}/report", imageMessageId)
+        .header("Authorization", bearer(secondUser.token()))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content("""
+          {"reason":"Запрещённое изображение"}
+        """))
+      .andExpect(status().isOk());
+
+    mockMvc.perform(get("/api/admin/reports")
+        .header("Authorization", bearer(secondUser.token())))
+      .andExpect(status().isForbidden());
+
+    JsonNode reports = objectMapper.readTree(mockMvc.perform(get("/api/admin/reports")
         .header("Authorization", bearer(admin.token())))
       .andExpect(status().isOk())
-      .andExpect(jsonPath("$[0].id").value(imageMessageId))
-      .andExpect(jsonPath("$[0].mediaUrl").isString())
+      .andExpect(jsonPath("$[0].messageId").value(textMessageId))
+      .andExpect(jsonPath("$[0].text").value("Сообщение с *** внутри"))
+      .andExpect(jsonPath("$[1].messageId").value(imageMessageId))
+      .andExpect(jsonPath("$[1].mediaUrl").isString())
       .andReturn()
       .getResponse()
-      .getContentAsString();
-    assertThat(pendingPayload).contains("photo.png");
+      .getContentAsString());
 
     mockMvc.perform(get("/api/messages/{messageId}/attachment", imageMessageId)
         .header("Authorization", bearer(admin.token())))
       .andExpect(status().isOk());
 
-    mockMvc.perform(post("/api/admin/moderation/images/{messageId}/approve", imageMessageId)
+    String reportId = reports.get(0).path("id").asText();
+    mockMvc.perform(post("/api/admin/reports/{reportId}/resolve", reportId)
         .header("Authorization", bearer(admin.token()))
         .contentType(MediaType.APPLICATION_JSON)
         .content("""
-          {"reason":"ok"}
+          {"comment":"Нарушение подтверждено"}
         """))
       .andExpect(status().isOk())
-      .andExpect(jsonPath("$.moderationStatus").value("APPROVED"));
+      .andExpect(jsonPath("$.status").value("RESOLVED"));
 
-    mockMvc.perform(get("/api/messages/chat/{chatId}", chatId)
-        .header("Authorization", bearer(secondUser.token())))
+    mockMvc.perform(get("/api/admin/reports")
+        .header("Authorization", bearer(admin.token())))
       .andExpect(status().isOk())
-      .andExpect(jsonPath("$[1].moderationStatus").value("APPROVED"))
-      .andExpect(jsonPath("$[1].mediaUrl").isString());
+      .andExpect(jsonPath("$[0].messageId").value(imageMessageId));
+  }
+
+  private String uploadImage(String chatId, String token, String fileName) throws Exception {
+    MockMultipartFile image = new MockMultipartFile(
+      "file",
+      fileName,
+      "image/png",
+      new byte[] { 1, 2, 3, 4 }
+    );
+    return objectMapper.readTree(mockMvc.perform(multipart("/api/messages/chat/{chatId}/attachments", chatId)
+        .file(image)
+      .param("messageType", "image")
+      .header("Authorization", bearer(token)))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.mediaUrl").isString())
+      .andReturn()
+      .getResponse()
+      .getContentAsString()).path("id").asText();
   }
 
   private AuthData register(String phone, String displayName) throws Exception {

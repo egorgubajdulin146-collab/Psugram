@@ -17,10 +17,10 @@ import ru.psu.psugram.api.chat.ChatDialogRepository;
 import ru.psu.psugram.api.chat.ChatMemberRepository;
 import ru.psu.psugram.api.chat.ChatService;
 import ru.psu.psugram.api.chat.ChatType;
-import ru.psu.psugram.api.message.ChatMessage;
 import ru.psu.psugram.api.message.ChatMessageRepository;
-import ru.psu.psugram.api.message.MessageModerationStatus;
-import ru.psu.psugram.api.realtime.RealtimeHub;
+import ru.psu.psugram.api.message.MessageReport;
+import ru.psu.psugram.api.message.MessageReportRepository;
+import ru.psu.psugram.api.message.MessageReportStatus;
 import ru.psu.psugram.api.shared.error.ApiException;
 
 @Service
@@ -32,8 +32,8 @@ public class AdminService {
   private final ChatDialogRepository chats;
   private final ChatMemberRepository members;
   private final ChatMessageRepository messages;
+  private final MessageReportRepository reports;
   private final ChatService chatService;
-  private final RealtimeHub realtimeHub;
 
   public AdminService(
     SystemAdminService systemAdminService,
@@ -41,16 +41,16 @@ public class AdminService {
     ChatDialogRepository chats,
     ChatMemberRepository members,
     ChatMessageRepository messages,
-    ChatService chatService,
-    RealtimeHub realtimeHub
+    MessageReportRepository reports,
+    ChatService chatService
   ) {
     this.systemAdminService = systemAdminService;
     this.users = users;
     this.chats = chats;
     this.members = members;
     this.messages = messages;
+    this.reports = reports;
     this.chatService = chatService;
-    this.realtimeHub = realtimeHub;
   }
 
   public boolean isAdmin(UserAccount user) {
@@ -129,102 +129,63 @@ public class AdminService {
   }
 
   @Transactional(readOnly = true)
-  public List<AdminImageModerationDto> pendingImages(UserAccount currentUser, String remoteIp) {
+  public List<AdminMessageReportDto> reports(UserAccount currentUser, String remoteIp) {
     systemAdminService.requireAdmin(currentUser, remoteIp);
-    return messages.findImageAttachmentsByModerationStatus(MessageModerationStatus.PENDING_MODERATION).stream()
+    List<MessageReport> pending = reports.findByStatusOrderByCreatedAtAsc(MessageReportStatus.PENDING);
+    pending.forEach((report) -> LOGGER.info(
+      "Admin {} viewed reported message {} from report {} at {}",
+      currentUser.getId(),
+      report.getMessage().getId(),
+      report.getId(),
+      remoteIp
+    ));
+    return pending.stream()
       .limit(100)
-      .map(AdminImageModerationDto::from)
+      .map(AdminMessageReportDto::from)
       .toList();
   }
 
   @Transactional
-  public AdminImageModerationDto approveImage(UserAccount currentUser, String remoteIp, String messageId, String reason) {
-    return moderateImage(currentUser, remoteIp, messageId, MessageModerationStatus.APPROVED, reason);
+  public AdminMessageReportDto resolveReport(UserAccount currentUser, String remoteIp, String reportId, String comment) {
+    return reviewReport(currentUser, remoteIp, reportId, MessageReportStatus.RESOLVED, comment);
   }
 
   @Transactional
-  public AdminImageModerationDto rejectImage(UserAccount currentUser, String remoteIp, String messageId, String reason) {
-    return moderateImage(currentUser, remoteIp, messageId, MessageModerationStatus.REJECTED, reason);
+  public AdminMessageReportDto dismissReport(UserAccount currentUser, String remoteIp, String reportId, String comment) {
+    return reviewReport(currentUser, remoteIp, reportId, MessageReportStatus.DISMISSED, comment);
   }
 
-  @Transactional(readOnly = true)
-  public AdminDirectChatViewDto directChat(UserAccount currentUser, String remoteIp, String firstUserId, String secondUserId) {
+  private AdminMessageReportDto reviewReport(
+    UserAccount currentUser,
+    String remoteIp,
+    String reportId,
+    MessageReportStatus status,
+    String comment
+  ) {
     systemAdminService.requireAdmin(currentUser, remoteIp);
-    UserAccount firstUser = findUser(firstUserId);
-    UserAccount secondUser = findUser(secondUserId);
-    if (firstUser.getId().equals(secondUser.getId())) {
-      throw new ApiException(HttpStatus.BAD_REQUEST, "Нужно указать двух разных пользователей");
-    }
-
-    ChatDialog chat = members.findDirectChatsBetween(firstUser, secondUser).stream()
-      .findFirst()
-      .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Личный чат между пользователями не найден"));
+    MessageReport report = reports.findById(reportId)
+      .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Жалоба не найдена"));
+    report.setStatus(status);
+    report.setReviewedByUserId(currentUser.getId());
+    report.setReviewedAt(OffsetDateTime.now());
+    report.setReviewComment(normalizeReviewComment(comment));
+    MessageReport saved = reports.save(report);
 
     LOGGER.info(
-      "Admin {} viewed direct chat {} between {} and {} from {}",
+      "Admin {} changed report {} for message {} to {} from {}",
       currentUser.getId(),
-      chat.getId(),
-      firstUser.getId(),
-      secondUser.getId(),
+      saved.getId(),
+      saved.getMessage().getId(),
+      status,
       remoteIp
     );
 
-    return new AdminDirectChatViewDto(
-      chat.getId(),
-      firstUser.getId(),
-      secondUser.getId(),
-      messages.findByChatOrderByCreatedAtAsc(chat).stream()
-        .map(AdminDirectChatMessageDto::from)
-        .toList()
-    );
+    return AdminMessageReportDto.from(saved);
   }
 
-  private AdminImageModerationDto moderateImage(
-    UserAccount currentUser,
-    String remoteIp,
-    String messageId,
-    MessageModerationStatus status,
-    String reason
-  ) {
-    systemAdminService.requireAdmin(currentUser, remoteIp);
-    ChatMessage message = messages.findById(messageId)
-      .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Сообщение не найдено"));
-    if (message.getStoredFileName() == null || !isImage(message)) {
-      throw new ApiException(HttpStatus.BAD_REQUEST, "Модерировать через этот endpoint можно только изображения");
-    }
-
-    message.setModerationStatus(status);
-    message.setModerationReason(normalizeModerationReason(status, reason));
-    message.setModeratedByUserId(currentUser.getId());
-    message.setModeratedAt(OffsetDateTime.now());
-    ChatMessage saved = messages.save(message);
-    realtimeHub.broadcastChatUpdated(saved.getChat(), "message.moderation", currentUser.getId(), saved.getId());
-    return AdminImageModerationDto.from(saved);
-  }
-
-  private UserAccount findUser(String userId) {
-    String normalized = normalizeQuery(userId);
-    if (normalized.isBlank()) {
-      throw new ApiException(HttpStatus.BAD_REQUEST, "Нужно указать ID пользователя");
-    }
-    return users.findById(normalized)
-      .or(() -> users.findByHandle(normalized.toLowerCase()))
-      .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Пользователь не найден: " + normalized));
-  }
-
-  private boolean isImage(ChatMessage message) {
-    String mimeType = message.getMimeType() == null ? "" : message.getMimeType().toLowerCase();
-    return "image".equals(message.getKind()) || mimeType.startsWith("image/");
-  }
-
-  private String normalizeModerationReason(MessageModerationStatus status, String reason) {
-    String normalized = reason == null ? "" : reason.trim();
-    if (!normalized.isBlank()) {
-      return normalized.length() > 240 ? normalized.substring(0, 240) : normalized;
-    }
-    return status == MessageModerationStatus.APPROVED
-      ? "Изображение одобрено администратором"
-      : "Изображение отклонено: запрещённый контент";
+  private String normalizeReviewComment(String comment) {
+    String normalized = comment == null ? "" : comment.trim();
+    return normalized.length() > 500 ? normalized.substring(0, 500) : normalized;
   }
 
   private static String normalizeQuery(String query) {

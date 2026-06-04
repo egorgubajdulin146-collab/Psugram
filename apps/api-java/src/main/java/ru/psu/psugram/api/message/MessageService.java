@@ -41,6 +41,7 @@ public class MessageService {
   private final RealtimeHub realtimeHub;
   private final ProfanityFilterService profanityFilter;
   private final SystemAdminService systemAdminService;
+  private final MessageReportRepository reports;
   private final Path attachmentStorageDir;
 
   public MessageService(
@@ -50,6 +51,7 @@ public class MessageService {
     RealtimeHub realtimeHub,
     ProfanityFilterService profanityFilter,
     SystemAdminService systemAdminService,
+    MessageReportRepository reports,
     @Value("${psugram.uploads.message-attachments-dir:./data/message-attachments}") String attachmentStorageDir
   ) {
     this.chatService = chatService;
@@ -58,6 +60,7 @@ public class MessageService {
     this.realtimeHub = realtimeHub;
     this.profanityFilter = profanityFilter;
     this.systemAdminService = systemAdminService;
+    this.reports = reports;
     this.attachmentStorageDir = Path.of(attachmentStorageDir).toAbsolutePath().normalize();
   }
 
@@ -143,12 +146,6 @@ public class MessageService {
       file.getSize(),
       normalizeDuration(kind, durationSec)
     ));
-    if (isImageMessage(message)) {
-      message.setModerationStatus(MessageModerationStatus.PENDING_MODERATION);
-      message.setModerationReason("Ожидает проверки администратором: порнография, наркотики, оружие.");
-      message = messages.save(message);
-    }
-
     realtimeHub.broadcastChatUpdated(chat, "message.attachment", user.getId(), message.getId());
     return toDto(message, user);
   }
@@ -158,18 +155,12 @@ public class MessageService {
     ChatMessage message = messages.findById(messageId)
       .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Сообщение не найдено"));
     boolean admin = systemAdminService.isAdmin(user, remoteIp);
-    if (!admin) {
+    if (!admin || !reports.existsByMessageAndStatus(message, MessageReportStatus.PENDING)) {
       chatService.requireMemberChat(message.getChat().getId(), user);
     }
     if (message.getStoredFileName() == null || message.getStoredFileName().isBlank()) {
       throw new ApiException(HttpStatus.NOT_FOUND, "Вложение не найдено");
     }
-    if (isImageMessage(message)
-      && message.getModerationStatus() != MessageModerationStatus.APPROVED
-      && !admin) {
-      throw new ApiException(HttpStatus.FORBIDDEN, "Изображение ещё не одобрено модератором");
-    }
-
     Path path = attachmentStorageDir.resolve(message.getStoredFileName()).normalize();
     if (!path.startsWith(attachmentStorageDir) || !Files.isRegularFile(path)) {
       throw new ApiException(HttpStatus.NOT_FOUND, "Файл вложения не найден");
@@ -253,6 +244,20 @@ public class MessageService {
     return toDto(saved, user);
   }
 
+  @Transactional
+  public MessageReportDto report(UserAccount user, String messageId, String reason) {
+    ChatMessage message = requireMemberMessage(user, messageId);
+    if (message.getSender().getId().equals(user.getId())) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Нельзя отправить жалобу на своё сообщение");
+    }
+    if (reports.existsByMessageAndReporter(message, user)) {
+      throw new ApiException(HttpStatus.CONFLICT, "Вы уже отправили жалобу на это сообщение");
+    }
+
+    MessageReport report = reports.save(new MessageReport(message, user, normalizeReportReason(reason)));
+    return MessageReportDto.from(report);
+  }
+
   private ChatMessage requireMemberMessage(UserAccount user, String messageId) {
     ChatMessage message = messages.findById(messageId)
       .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Сообщение не найдено"));
@@ -274,9 +279,12 @@ public class MessageService {
     return MessageDto.from(message, user.getId(), toReactionDtos(message, user.getId()));
   }
 
-  private boolean isImageMessage(ChatMessage message) {
-    String mimeType = message.getMimeType() == null ? "" : message.getMimeType().toLowerCase(Locale.ROOT);
-    return "image".equals(message.getKind()) || mimeType.startsWith("image/");
+  private String normalizeReportReason(String reason) {
+    String normalized = reason == null ? "" : reason.trim();
+    if (normalized.isBlank()) {
+      return "Пользователь сообщил о возможном нарушении";
+    }
+    return normalized.length() > 500 ? normalized.substring(0, 500) : normalized;
   }
 
   private List<MessageReactionDto> toReactionDtos(ChatMessage message, String currentUserId) {
