@@ -64,6 +64,14 @@ public class RealtimeHub {
     send(session, payload);
   }
 
+  public void broadcastAccountBanned(String userId, String reason) {
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("type", "account.banned");
+    payload.put("reason", reason);
+    payload.put("at", Instant.now().toString());
+    broadcast(List.of(userId), payload);
+  }
+
   @Transactional(readOnly = true)
   public void broadcastChatUpdated(ChatDialog chat, String reason, String actorUserId, String messageId) {
     Map<String, Object> payload = new LinkedHashMap<>();

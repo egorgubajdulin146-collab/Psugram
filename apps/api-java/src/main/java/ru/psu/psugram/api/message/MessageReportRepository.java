@@ -10,4 +10,6 @@ public interface MessageReportRepository extends JpaRepository<MessageReport, St
   boolean existsByMessageAndReporter(ChatMessage message, UserAccount reporter);
 
   List<MessageReport> findByStatusOrderByCreatedAtAsc(MessageReportStatus status);
+
+  void deleteByMessage(ChatMessage message);
 }

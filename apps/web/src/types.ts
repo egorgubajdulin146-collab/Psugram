@@ -123,6 +123,11 @@ export type RealtimeEvent =
       at: string;
     }
   | {
+      type: "account.banned";
+      reason: string;
+      at: string;
+    }
+  | {
       type: "typing";
       dmId: string;
       userId: string;

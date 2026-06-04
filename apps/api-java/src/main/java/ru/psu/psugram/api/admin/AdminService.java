@@ -9,6 +9,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import ru.psu.psugram.api.auth.SystemAdminService;
 import ru.psu.psugram.api.auth.UserAccount;
 import ru.psu.psugram.api.auth.UserAccountRepository;
@@ -17,10 +19,12 @@ import ru.psu.psugram.api.chat.ChatDialogRepository;
 import ru.psu.psugram.api.chat.ChatMemberRepository;
 import ru.psu.psugram.api.chat.ChatService;
 import ru.psu.psugram.api.chat.ChatType;
+import ru.psu.psugram.api.message.ChatMessage;
 import ru.psu.psugram.api.message.ChatMessageRepository;
 import ru.psu.psugram.api.message.MessageReport;
 import ru.psu.psugram.api.message.MessageReportRepository;
 import ru.psu.psugram.api.message.MessageReportStatus;
+import ru.psu.psugram.api.realtime.RealtimeHub;
 import ru.psu.psugram.api.shared.error.ApiException;
 
 @Service
@@ -34,6 +38,7 @@ public class AdminService {
   private final ChatMessageRepository messages;
   private final MessageReportRepository reports;
   private final ChatService chatService;
+  private final RealtimeHub realtimeHub;
 
   public AdminService(
     SystemAdminService systemAdminService,
@@ -42,7 +47,8 @@ public class AdminService {
     ChatMemberRepository members,
     ChatMessageRepository messages,
     MessageReportRepository reports,
-    ChatService chatService
+    ChatService chatService,
+    RealtimeHub realtimeHub
   ) {
     this.systemAdminService = systemAdminService;
     this.users = users;
@@ -51,6 +57,7 @@ public class AdminService {
     this.messages = messages;
     this.reports = reports;
     this.chatService = chatService;
+    this.realtimeHub = realtimeHub;
   }
 
   public boolean isAdmin(UserAccount user) {
@@ -147,7 +154,40 @@ public class AdminService {
 
   @Transactional
   public AdminMessageReportDto resolveReport(UserAccount currentUser, String remoteIp, String reportId, String comment) {
-    return reviewReport(currentUser, remoteIp, reportId, MessageReportStatus.RESOLVED, comment);
+    systemAdminService.requireAdmin(currentUser, remoteIp);
+    MessageReport report = requireReport(reportId);
+    ChatMessage message = report.getMessage();
+    UserAccount sender = message.getSender();
+    ChatDialog chat = message.getChat();
+    if (currentUser.getId().equals(sender.getId())) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Нельзя подтвердить жалобу на своё сообщение");
+    }
+
+    report.setStatus(MessageReportStatus.RESOLVED);
+    report.setReviewedByUserId(currentUser.getId());
+    report.setReviewedAt(OffsetDateTime.now());
+    report.setReviewComment(normalizeReviewComment(comment));
+    AdminMessageReportDto result = AdminMessageReportDto.from(report);
+
+    sender.setBanned(true);
+    users.save(sender);
+    reports.deleteByMessage(message);
+    messages.delete(message);
+
+    LOGGER.warn(
+      "Admin {} confirmed report {} for message {}; sender {} was banned and message was deleted from {}",
+      currentUser.getId(),
+      reportId,
+      message.getId(),
+      sender.getId(),
+      remoteIp
+    );
+
+    afterCommit(() -> {
+      realtimeHub.broadcastChatUpdated(chat, "message.delete", currentUser.getId(), message.getId());
+      realtimeHub.broadcastAccountBanned(sender.getId(), "Вы нарушили правила, и ваш аккаунт заблокирован");
+    });
+    return result;
   }
 
   @Transactional
@@ -163,8 +203,7 @@ public class AdminService {
     String comment
   ) {
     systemAdminService.requireAdmin(currentUser, remoteIp);
-    MessageReport report = reports.findById(reportId)
-      .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Жалоба не найдена"));
+    MessageReport report = requireReport(reportId);
     report.setStatus(status);
     report.setReviewedByUserId(currentUser.getId());
     report.setReviewedAt(OffsetDateTime.now());
@@ -181,6 +220,25 @@ public class AdminService {
     );
 
     return AdminMessageReportDto.from(saved);
+  }
+
+  private MessageReport requireReport(String reportId) {
+    return reports.findById(reportId)
+      .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Жалоба не найдена"));
+  }
+
+  private void afterCommit(Runnable action) {
+    if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+      action.run();
+      return;
+    }
+
+    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+      @Override
+      public void afterCommit() {
+        action.run();
+      }
+    });
   }
 
   private String normalizeReviewComment(String comment) {

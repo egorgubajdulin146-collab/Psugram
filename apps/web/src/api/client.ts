@@ -216,6 +216,7 @@ export function parseRealtimeEvent(data: string): RealtimeEvent | null {
     type === "ws.ready" ||
     type === "dm.updated" ||
     type === "users.updated" ||
+    type === "account.banned" ||
     type === "typing" ||
     type === "server.updated" ||
     type === "dm.call.signal"

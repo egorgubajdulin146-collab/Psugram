@@ -85,7 +85,7 @@ public class AuthService {
 
   private void ensureActive(UserAccount user) {
     if (user.isBanned()) {
-      throw new ApiException(HttpStatus.FORBIDDEN, "Аккаунт заблокирован администратором");
+      throw new ApiException(HttpStatus.FORBIDDEN, "Вы нарушили правила, и ваш аккаунт заблокирован администратором");
     }
   }
 

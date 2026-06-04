@@ -119,6 +119,16 @@ class AdminReportSecurityTests {
       .andExpect(status().isOk())
       .andExpect(jsonPath("$.status").value("RESOLVED"));
 
+    mockMvc.perform(get("/api/messages/chat/{chatId}", chatId)
+        .header("Authorization", bearer(secondUser.token())))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$[0].id").value(imageMessageId));
+
+    mockMvc.perform(get("/api/messages/chat/{chatId}", chatId)
+        .header("Authorization", bearer(firstUser.token())))
+      .andExpect(status().isForbidden())
+      .andExpect(jsonPath("$.message").value("Вы нарушили правила, и ваш аккаунт заблокирован администратором"));
+
     mockMvc.perform(get("/api/admin/reports")
         .header("Authorization", bearer(admin.token())))
       .andExpect(status().isOk())

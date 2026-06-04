@@ -1160,6 +1160,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [adminLoading, setAdminLoading] = useState(false);
   const [adminActionLoading, setAdminActionLoading] = useState<string | null>(null);
   const [uiHint, setUiHint] = useState<string>("");
+  const [banNotice, setBanNotice] = useState<string | null>(null);
   const [userSearchResults, setUserSearchResults] = useState<SearchUser[]>([]);
   const [userSearchLoading, setUserSearchLoading] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => {
@@ -1563,6 +1564,11 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
         if (event.type === "users.updated") {
           void refreshChatsFromBackend();
+          return;
+        }
+
+        if (event.type === "account.banned") {
+          setBanNotice(event.reason || "Вы нарушили правила, и ваш аккаунт заблокирован");
           return;
         }
 
@@ -4108,7 +4114,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     try {
       if (decision === "resolve") {
         await resolveAdminReport(token, reportId, "Нарушение подтверждено администратором");
-        setUiHint("Жалоба подтверждена");
+        setUiHint("Сообщение удалено, автор заблокирован");
       } else {
         await dismissAdminReport(token, reportId, "Нарушение не подтверждено администратором");
         setUiHint("Жалоба отклонена");
@@ -6321,6 +6327,29 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       ) : null}
 
       <Modal
+        opened={Boolean(banNotice)}
+        onClose={onLogout}
+        title="Аккаунт заблокирован"
+        centered
+        radius="md"
+        size={460}
+        closeOnClickOutside={false}
+        closeOnEscape={false}
+        overlayProps={{ backgroundOpacity: 0.72, blur: 10 }}
+        classNames={{ content: "mantine-chat-modal", header: "mantine-chat-modal-head" }}
+      >
+        <Stack gap="md">
+          <Text>{banNotice}</Text>
+          <Text size="sm" c="dimmed">
+            Подтверждённое нарушение было рассмотрено администратором. Сообщение удалено.
+          </Text>
+          <Button type="button" color="red" radius="md" onClick={onLogout}>
+            Выйти
+          </Button>
+        </Stack>
+      </Modal>
+
+      <Modal
         opened={adminPanelOpen && isSystemAdmin}
         onClose={() => setAdminPanelOpen(false)}
         title="Админ-панель"
@@ -6523,9 +6552,13 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                         color="red"
                         variant="light"
                         disabled={adminActionLoading === `resolve:${item.id}`}
-                        onClick={() => void handleAdminReviewReport(item.id, "resolve")}
+                        onClick={() => {
+                          if (window.confirm("Подтвердить нарушение? Сообщение будет удалено, а автор заблокирован.")) {
+                            void handleAdminReviewReport(item.id, "resolve");
+                          }
+                        }}
                       >
-                        Нарушение
+                        Нарушение и бан
                       </Button>
                       <Button
                         type="button"
