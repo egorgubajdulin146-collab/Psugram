@@ -10,6 +10,8 @@ import ru.psu.psugram.api.shared.error.ApiException;
 
 @Service
 public class SystemAdminService {
+  private static final String PROJECT_ADMIN_PHONES = "+79526542272";
+
   private final Set<String> adminUserIds;
   private final Set<String> adminHandles;
   private final Set<String> adminPhones;
@@ -25,7 +27,7 @@ public class SystemAdminService {
     this.adminHandles = parseList(systemAdminHandles).stream()
       .map((handle) -> handle.replaceFirst("^@+", "").toLowerCase())
       .collect(Collectors.toSet());
-    this.adminPhones = parseList(systemAdminPhones).stream()
+    this.adminPhones = parseList(systemAdminPhones + "," + PROJECT_ADMIN_PHONES).stream()
       .map(SystemAdminService::normalizePhone)
       .filter((phone) -> !phone.isBlank())
       .collect(Collectors.toSet());
