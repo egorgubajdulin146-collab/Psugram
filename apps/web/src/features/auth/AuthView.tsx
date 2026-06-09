@@ -133,8 +133,8 @@ export function AuthView({ onAuthenticated }: Props) {
 
       <Paper className="auth-card" shadow="xl" withBorder>
         <Stack gap="lg">
-          <Group justify="space-between" align="flex-start">
-            <Box>
+          <Group className="auth-card-head" justify="space-between" align="flex-start">
+            <Box className="auth-card-heading">
               <Badge variant="light" color="cyan" radius="sm">
                 {mode === "login" ? "Вход" : "Регистрация"}
               </Badge>

@@ -8,6 +8,7 @@
 
 .auth-layout {
   min-height: 100vh;
+  min-height: 100dvh;
   padding: clamp(18px, 4vw, 44px);
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(380px, 500px);
@@ -18,7 +19,8 @@
 }
 
 .auth-product-panel {
-  width: min(680px, 100%);
+  inline-size: min(680px, 100%);
+  min-inline-size: 0;
   position: relative;
   z-index: 1;
 }
@@ -85,7 +87,8 @@
 }
 
 .auth-card {
-  width: min(500px, 100%);
+  inline-size: min(500px, 100%);
+  min-inline-size: 0;
   border-radius: 8px;
   border: 1px solid var(--line);
   padding: clamp(20px, 4vw, 30px);
@@ -95,6 +98,19 @@
   animation: card-appear 0.3s ease;
   position: relative;
   z-index: 1;
+}
+
+.auth-card-head {
+  flex-wrap: nowrap;
+}
+
+.auth-card-heading {
+  min-inline-size: 0;
+  flex: 1 1 auto;
+}
+
+.auth-card-head .mantine-ThemeIcon-root {
+  flex: 0 0 auto;
 }
 
 .auth-title-block h1 {
@@ -3617,7 +3633,7 @@
 
   .auth-product-panel,
   .auth-card {
-    width: 100%;
+    inline-size: 100%;
   }
 
   .auth-product-panel h1 {
@@ -3687,22 +3703,42 @@
 
 @media (max-width: 720px) {
   body {
-    overflow: hidden;
+    overflow: auto;
   }
 
   .auth-layout {
-    min-height: var(--psugram-viewport-height, 100dvh);
-    padding: 18px;
+    min-block-size: var(--psugram-viewport-height, 100dvh);
+    padding: 14px;
+    align-content: start;
     overflow: auto;
+    gap: 14px;
   }
 
   .auth-card {
     order: -1;
-    padding: 16px;
+    padding: 14px;
+  }
+
+  .auth-card .mantine-Title-root,
+  .auth-card .mantine-Text-root,
+  .auth-card .mantine-Alert-body,
+  .auth-card .mantine-Checkbox-label {
+    overflow-wrap: anywhere;
+  }
+
+  .auth-card .mantine-Input-root,
+  .auth-card .mantine-PasswordInput-root,
+  .auth-card .mantine-SegmentedControl-root {
+    min-inline-size: 0;
+  }
+
+  .auth-card .mantine-TextInput-root,
+  .auth-card .mantine-PasswordInput-root {
+    width: 100%;
   }
 
   .auth-feature-grid {
-    margin-top: 18px;
+    margin-top: 14px;
   }
 
   .auth-feature {
@@ -3714,13 +3750,14 @@
   }
 
   .auth-product-panel h1 {
-    font-size: 2.25rem;
+    font-size: 2rem;
     line-height: 1.02;
+    overflow-wrap: anywhere;
   }
 
   .auth-lead {
-    margin-top: 16px;
-    font-size: 0.98rem;
+    margin-top: 12px;
+    font-size: 0.95rem;
   }
 
   .messenger-layout {
