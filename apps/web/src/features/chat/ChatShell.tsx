@@ -6335,7 +6335,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         centered
         radius="md"
         size={480}
-        zIndex={400}
+        zIndex={1300}
         overlayProps={{ backgroundOpacity: 0.72, blur: 10 }}
         classNames={{ content: "mantine-chat-modal", header: "mantine-chat-modal-head" }}
       >
@@ -6395,6 +6395,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         centered
         radius="md"
         size={920}
+        zIndex={1200}
         overlayProps={{ backgroundOpacity: 0.62, blur: 10 }}
         classNames={{ content: "mantine-chat-modal admin-modal", header: "mantine-chat-modal-head" }}
       >
@@ -6450,37 +6451,39 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                         <strong>{renderNameWithBadge(item.displayName, item.verified)}</strong>
                         <small>@{item.handle} · id: {item.id}</small>
                       </span>
-                      <Badge variant="light" color={item.verified ? "psuBlue" : "gray"}>
-                        {item.verified ? "Подтверждён" : "Без галочки"}
-                      </Badge>
-                      <Badge variant="light" color={item.banned ? "red" : "green"}>
-                        {item.banned ? "В бане" : "Активен"}
-                      </Badge>
-                      <Button
-                        type="button"
-                        size="xs"
-                        radius="md"
-                        variant="light"
-                        disabled={adminActionLoading === `verify:${item.id}`}
-                        onClick={() => {
-                          void handleAdminVerification(item.id, !item.verified);
-                        }}
-                      >
-                        {item.verified ? "Снять" : "Выдать"}
-                      </Button>
-                      <Button
-                        type="button"
-                        size="xs"
-                        radius="md"
-                        color={item.banned ? "gray" : "red"}
-                        variant="light"
-                        disabled={item.id === user.id || adminActionLoading === `ban:${item.id}`}
-                        onClick={() => {
-                          void handleAdminBan(item.id, !item.banned);
-                        }}
-                      >
-                        {item.banned ? "Разбан" : "Бан"}
-                      </Button>
+                      <div className="admin-row-actions">
+                        <Badge variant="light" color={item.verified ? "psuBlue" : "gray"}>
+                          {item.verified ? "Подтверждён" : "Без галочки"}
+                        </Badge>
+                        <Badge variant="light" color={item.banned ? "red" : "green"}>
+                          {item.banned ? "В бане" : "Активен"}
+                        </Badge>
+                        <Button
+                          type="button"
+                          size="xs"
+                          radius="md"
+                          variant="light"
+                          disabled={adminActionLoading === `verify:${item.id}`}
+                          onClick={() => {
+                            void handleAdminVerification(item.id, !item.verified);
+                          }}
+                        >
+                          {item.verified ? "Снять" : "Выдать"}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="xs"
+                          radius="md"
+                          color={item.banned ? "gray" : "red"}
+                          variant="light"
+                          disabled={item.id === user.id || adminActionLoading === `ban:${item.id}`}
+                          onClick={() => {
+                            void handleAdminBan(item.id, !item.banned);
+                          }}
+                        >
+                          {item.banned ? "Разбан" : "Бан"}
+                        </Button>
+                      </div>
                     </div>
                   ))
                 )}
@@ -6504,26 +6507,28 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                         {item.type === "GROUP" ? "Группа" : "Личный чат"} · {item.memberCount} участн. · владелец @{item.ownerHandle}
                       </small>
                     </span>
-                    <Badge variant="light" color={item.type === "GROUP" ? "psuBlue" : "cyan"}>
-                      {item.type === "GROUP" ? "GROUP" : "DIRECT"}
-                    </Badge>
-                    {item.type === "GROUP" ? (
-                      <Button
-                        type="button"
-                        size="xs"
-                        radius="md"
-                        color="red"
-                        variant="light"
-                        disabled={adminActionLoading === `delete:${item.id}`}
-                        onClick={() => {
-                          if (window.confirm(`Удалить группу "${item.title}"?`)) {
-                            void handleAdminDeleteGroup(item.id, item.title);
-                          }
-                        }}
-                      >
-                        Удалить
-                      </Button>
-                    ) : null}
+                    <div className="admin-row-actions">
+                      <Badge variant="light" color={item.type === "GROUP" ? "psuBlue" : "cyan"}>
+                        {item.type === "GROUP" ? "GROUP" : "DIRECT"}
+                      </Badge>
+                      {item.type === "GROUP" ? (
+                        <Button
+                          type="button"
+                          size="xs"
+                          radius="md"
+                          color="red"
+                          variant="light"
+                          disabled={adminActionLoading === `delete:${item.id}`}
+                          onClick={() => {
+                            if (window.confirm(`Удалить группу "${item.title}"?`)) {
+                              void handleAdminDeleteGroup(item.id, item.title);
+                            }
+                          }}
+                        >
+                          Удалить
+                        </Button>
+                      ) : null}
+                    </div>
                   </div>
                 ))
               )}
@@ -6584,28 +6589,30 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                           </a>
                         ) : null}
                       </span>
-                      <Button
-                        type="button"
-                        size="xs"
-                        radius="md"
-                        color="red"
-                        variant="light"
-                        disabled={adminActionLoading === `resolve:${item.id}`}
-                        onClick={() => setReportBanConfirmationId(item.id)}
-                      >
-                        Нарушение и бан
-                      </Button>
-                      <Button
-                        type="button"
-                        size="xs"
-                        radius="md"
-                        color="gray"
-                        variant="light"
-                        disabled={adminActionLoading === `dismiss:${item.id}`}
-                        onClick={() => void handleAdminReviewReport(item.id, "dismiss")}
-                      >
-                        Отклонить
-                      </Button>
+                      <div className="admin-row-actions">
+                        <Button
+                          type="button"
+                          size="xs"
+                          radius="md"
+                          color="red"
+                          variant="light"
+                          disabled={adminActionLoading === `resolve:${item.id}`}
+                          onClick={() => setReportBanConfirmationId(item.id)}
+                        >
+                          Нарушение и бан
+                        </Button>
+                        <Button
+                          type="button"
+                          size="xs"
+                          radius="md"
+                          color="gray"
+                          variant="light"
+                          disabled={adminActionLoading === `dismiss:${item.id}`}
+                          onClick={() => void handleAdminReviewReport(item.id, "dismiss")}
+                        >
+                          Отклонить
+                        </Button>
+                      </div>
                     </div>
                   ))
                 )}

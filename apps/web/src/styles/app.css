@@ -3277,8 +3277,17 @@
   color: var(--text-subtle);
 }
 
+.admin-row-actions {
+  min-width: 0;
+  display: contents;
+}
+
+.admin-row-actions .mantine-Badge-root {
+  max-inline-size: 100%;
+}
+
 .admin-moderation-row {
-  grid-template-columns: 84px minmax(0, 1fr) auto auto;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
 }
 
 .admin-image-preview {
@@ -3676,6 +3685,17 @@
     justify-items: stretch;
   }
 
+  .admin-row-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .admin-row-actions .mantine-Badge-root,
+  .admin-row-actions .mantine-Button-root {
+    inline-size: 100%;
+  }
+
   .compose-tools {
     order: 2;
   }
@@ -3758,6 +3778,86 @@
   .auth-lead {
     margin-top: 12px;
     font-size: 0.95rem;
+  }
+
+  .admin-modal {
+    inline-size: calc(100vw - 20px);
+    max-block-size: calc(var(--psugram-viewport-height, 100dvh) - 20px);
+  }
+
+  .admin-modal .mantine-Modal-body {
+    max-block-size: calc(var(--psugram-viewport-height, 100dvh) - 92px);
+    overflow: auto;
+    padding-inline: 10px;
+    padding-block-end: 10px;
+  }
+
+  .admin-panel {
+    gap: 10px;
+  }
+
+  .admin-panel .mantine-SegmentedControl-root {
+    overflow-x: auto;
+  }
+
+  .admin-panel .mantine-SegmentedControl-label {
+    min-inline-size: max-content;
+    padding-inline: 10px;
+    font-size: 0.82rem;
+  }
+
+  .admin-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .admin-stat {
+    padding: 10px;
+  }
+
+  .admin-stat strong {
+    font-size: 1.2rem;
+  }
+
+  .admin-list {
+    max-block-size: min(54vh, 430px);
+    grid-auto-rows: max-content;
+    align-items: start;
+    padding: 5px;
+    border-radius: 10px;
+  }
+
+  .admin-row {
+    min-block-size: max-content;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    overflow: hidden;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .admin-row .mantine-Avatar-root {
+    justify-self: start;
+  }
+
+  .admin-row-main strong,
+  .admin-row-main small {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-moderation-row {
+    display: flex;
+  }
+
+  .admin-image-preview {
+    inline-size: 72px;
+    block-size: 56px;
+  }
+
+  .admin-row-actions {
+    grid-column: 1 / -1;
   }
 
   .messenger-layout {
