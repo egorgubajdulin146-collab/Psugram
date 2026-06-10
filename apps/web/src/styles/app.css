@@ -568,6 +568,7 @@
 .dialog-copy {
   display: grid;
   min-width: 0;
+  overflow: hidden;
   gap: 4px;
 }
 
@@ -576,6 +577,13 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
+}
+
+.dialog-subtitle-row {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .dialog-title-row strong,
@@ -586,6 +594,7 @@
 }
 
 .dialog-title-row strong {
+  min-width: 0;
   font-size: 1.02rem;
   display: flex;
   align-items: center;
@@ -597,6 +606,8 @@
 }
 
 .dialog-subtitle-row small {
+  display: block;
+  inline-size: 100%;
   font-size: 0.98rem;
   color: var(--text-subtle);
 }
