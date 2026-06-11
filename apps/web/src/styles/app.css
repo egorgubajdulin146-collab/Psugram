@@ -4537,7 +4537,7 @@
     border: 1px solid var(--line-soft);
     border-radius: 6px;
     background: color-mix(in srgb, var(--card-strong) 92%, transparent);
-    padding: 8px;
+    padding: 8px 8px 16px;
   }
 
   .dialog-item.active {
@@ -4555,9 +4555,16 @@
   }
 
   .mobile-contacts-panel .dialog-item {
-    border: 0;
+    inline-size: 100%;
+    border: 1px solid transparent;
     margin-bottom: 8px;
-    padding-inline: 0;
+    padding: 8px;
+  }
+
+  .mobile-contacts-panel .dialog-item:hover,
+  .mobile-contacts-panel .dialog-item.active {
+    border-color: var(--line-soft);
+    background: var(--active-row-bg);
   }
 
   .mobile-contact-list {
