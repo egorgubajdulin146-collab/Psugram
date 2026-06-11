@@ -4482,9 +4482,23 @@
   }
 
   .folder-row {
+    grid-row: 2;
     background: transparent;
     padding: 0;
     gap: 8px;
+  }
+
+  .chat-list-search {
+    display: block;
+    grid-row: 3;
+  }
+
+  .chat-list-search input {
+    border: 1px solid var(--line-soft);
+    border-radius: 6px;
+    background: var(--surface-soft);
+    padding: 10px 12px;
+    font-size: 0.88rem;
   }
 
   .folder-row button {
@@ -4518,6 +4532,14 @@
     background: transparent;
   }
 
+  .dialog-list {
+    grid-row: 4;
+    border: 1px solid var(--line-soft);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--card-strong) 92%, transparent);
+    padding: 8px;
+  }
+
   .dialog-item.active {
     border-color: var(--line);
     background: var(--active-row-bg);
@@ -4536,6 +4558,13 @@
     border: 0;
     margin-bottom: 8px;
     padding-inline: 0;
+  }
+
+  .mobile-contact-list {
+    border: 1px solid var(--line-soft);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--card-strong) 92%, transparent);
+    padding: 8px;
   }
 
   .mobile-panel-head {

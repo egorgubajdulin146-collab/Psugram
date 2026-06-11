@@ -133,8 +133,8 @@
   --active-row-bg: rgba(255, 255, 255, 0.03);
   --avatar-bg: #4f7df3;
   --avatar-text: #ffffff;
-  --bubble-incoming-bg: #f8f9fb;
-  --bubble-incoming-border: transparent;
+  --bubble-incoming-bg: #33373f;
+  --bubble-incoming-border: rgba(255, 255, 255, 0.05);
   --bubble-outgoing-bg: #4f7df3;
   --bubble-outgoing-border: transparent;
   --bubble-selected-bg: #33373f;
