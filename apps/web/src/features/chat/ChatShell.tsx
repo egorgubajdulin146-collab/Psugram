@@ -4794,10 +4794,6 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                   <span className="dialog-copy">
                     <span className="dialog-title-row">
                       <strong>{item.id === SELF_DIALOG_ID ? renderNameWithBadge(item.title, profileVerified) : item.title}</strong>
-                      <time>{item.lastTime}</time>
-                    </span>
-                    <span className="dialog-subtitle-row">
-                      <small>{item.type === "group" ? "Группа" : getDialogSubtitle(item)}</small>
                     </span>
                   </span>
                 </Paper>
