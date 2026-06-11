@@ -4810,14 +4810,14 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             <h2>Настройки</h2>
           </div>
           <div className="mobile-settings-list">
-            <button type="button" className={theme === "dark" ? "active" : ""} onClick={() => setTheme("dark")}>
-              <strong>Тёмная тема</strong>
-              <span>Синий ночной интерфейс</span>
-            </button>
-            <button type="button" className={theme === "light" ? "active" : ""} onClick={() => setTheme("light")}>
-              <strong>Светлая тема</strong>
-              <span>Белый режим для дня</span>
-            </button>
+            <div className="mobile-theme-switch">
+              <button type="button" className={theme === "light" ? "active" : ""} onClick={() => setTheme("light")}>
+                Светлая тема
+              </button>
+              <button type="button" className={theme === "dark" ? "active" : ""} onClick={() => setTheme("dark")}>
+                Тёмная тема
+              </button>
+            </div>
             <button type="button" onClick={handleProfileSettings}>
               <strong>Профиль</strong>
               <span>Имя, ID, фото и студенческий</span>

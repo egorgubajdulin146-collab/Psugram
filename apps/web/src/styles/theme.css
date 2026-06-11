@@ -115,6 +115,66 @@
   --mantine-color-gray-7: #38596f;
 }
 
+:root {
+  --line: rgba(70, 78, 92, 0.86);
+  --line-soft: rgba(70, 78, 92, 0.54);
+  --card-strong: #222222;
+  --surface-soft: #2f333a;
+  --tool-button-bg: #33373f;
+  --status-panel-bg: #252525;
+  --list-bg: #222222;
+  --chat-bg: #222222;
+  --text-main: #f4f4f5;
+  --text-subtle: #9ca3af;
+  --accent: #2f6df6;
+  --accent-strong: #2f6df6;
+  --accent-soft: rgba(47, 109, 246, 0.72);
+  --active-tab-bg: rgba(255, 255, 255, 0.08);
+  --active-row-bg: rgba(255, 255, 255, 0.03);
+  --avatar-bg: #4f7df3;
+  --avatar-text: #ffffff;
+  --bubble-incoming-bg: #f8f9fb;
+  --bubble-incoming-border: transparent;
+  --bubble-outgoing-bg: #4f7df3;
+  --bubble-outgoing-border: transparent;
+  --bubble-selected-bg: #33373f;
+  --bubble-outgoing-selected-bg: #3869e8;
+  --send-button-bg: #33373f;
+  --input-focus-bg: rgba(47, 109, 246, 0.12);
+  --app-background: #1f1f1f;
+  --app-bg: #1f1f1f;
+}
+
+:root[data-theme="light"] {
+  --line: rgba(164, 196, 255, 0.95);
+  --line-soft: rgba(197, 217, 255, 0.82);
+  --card-strong: #f4f8ff;
+  --surface-soft: #ffffff;
+  --tool-button-bg: #ffffff;
+  --status-panel-bg: #f4f8ff;
+  --list-bg: #f4f8ff;
+  --chat-bg: #eef6ff;
+  --text-main: #111827;
+  --text-subtle: #7b8aa0;
+  --accent: #4f7df3;
+  --accent-strong: #4f7df3;
+  --accent-soft: rgba(79, 125, 243, 0.62);
+  --active-tab-bg: #e6f2ff;
+  --active-row-bg: rgba(79, 125, 243, 0.08);
+  --avatar-bg: #7fa2ff;
+  --avatar-text: #ffffff;
+  --bubble-incoming-bg: #ffffff;
+  --bubble-incoming-border: transparent;
+  --bubble-outgoing-bg: #4f7df3;
+  --bubble-outgoing-border: transparent;
+  --bubble-selected-bg: #e9f1ff;
+  --bubble-outgoing-selected-bg: #3869e8;
+  --send-button-bg: #f7fbff;
+  --input-focus-bg: #f7fbff;
+  --app-background: #f4f8ff;
+  --app-bg: #f4f8ff;
+}
+
 * {
   box-sizing: border-box;
 }

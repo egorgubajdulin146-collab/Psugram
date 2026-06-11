@@ -4395,6 +4395,284 @@
   }
 }
 
+.auth-layout,
+.messenger-layout {
+  inline-size: min(1280px, 100%);
+  margin-inline: auto;
+}
+
+.auth-layout {
+  grid-template-columns: minmax(0, 520px) minmax(380px, 500px);
+  justify-content: center;
+  overflow: auto;
+}
+
+.messenger-layout {
+  grid-template-columns: minmax(300px, 340px) minmax(0, 1fr);
+}
+
+@media (max-width: 720px) {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    overflow-x: hidden;
+  }
+
+  body {
+    background: var(--app-bg);
+  }
+
+  .auth-layout {
+    inline-size: 100%;
+    min-height: 100dvh;
+    min-block-size: auto;
+    display: block;
+    padding: 16px;
+    overflow: visible;
+  }
+
+  .auth-product-panel,
+  .ambient-shape {
+    display: none;
+  }
+
+  .auth-card {
+    order: 0;
+    inline-size: 100%;
+    margin: 0 auto;
+  }
+
+  .messenger-layout {
+    inline-size: 100%;
+    height: var(--psugram-viewport-height, 100dvh);
+    background: var(--app-bg);
+  }
+
+  .dialog-column {
+    padding: 12px 12px calc(84px + env(safe-area-inset-bottom));
+    background: var(--app-bg);
+  }
+
+  .dialogs-head {
+    min-block-size: 42px;
+    padding: 0;
+  }
+
+  .dialogs-head h2 {
+    font-size: 1.25rem;
+    font-weight: 800;
+  }
+
+  .mobile-brand-avatar,
+  .dialog-avatar {
+    inline-size: 38px;
+    block-size: 38px;
+    flex-basis: 38px;
+    font-size: 0.72rem;
+  }
+
+  .dialogs-head-actions .icon-button {
+    inline-size: 30px;
+    min-inline-size: 30px;
+    block-size: 30px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .folder-row {
+    background: transparent;
+    padding: 0;
+    gap: 8px;
+  }
+
+  .folder-row button {
+    min-inline-size: auto;
+    border: 1px solid var(--line-soft);
+    border-radius: 6px;
+    background: var(--surface-soft);
+    padding: 7px 14px;
+    color: var(--text-subtle);
+    font-size: 0.82rem;
+  }
+
+  .folder-row button.active {
+    color: var(--text-main);
+    background: var(--surface-soft);
+    border-color: var(--line-soft);
+  }
+
+  .folder-row .folder-add {
+    inline-size: 34px;
+    min-inline-size: 34px;
+  }
+
+  .dialog-item {
+    min-block-size: 54px;
+    grid-template-columns: 46px minmax(0, 1fr) auto;
+    margin: 0 0 8px;
+    padding: 8px;
+    border: 1px solid var(--line-soft);
+    border-radius: 6px;
+    background: transparent;
+  }
+
+  .dialog-item.active {
+    border-color: var(--line);
+    background: var(--active-row-bg);
+  }
+
+  .dialog-title-row strong {
+    font-size: 0.82rem;
+  }
+
+  .dialog-subtitle-row small,
+  .dialog-title-row time {
+    font-size: 0.68rem;
+  }
+
+  .mobile-contacts-panel .dialog-item {
+    border: 0;
+    margin-bottom: 8px;
+    padding-inline: 0;
+  }
+
+  .mobile-panel-head {
+    min-block-size: 42px;
+  }
+
+  .mobile-panel-head h2,
+  .mobile-profile-hero h2 {
+    font-size: 1.28rem;
+    font-weight: 800;
+  }
+
+  .mobile-panel-search input {
+    border: 1px solid var(--line-soft);
+    border-radius: 6px;
+    background: var(--surface-soft);
+  }
+
+  .mobile-settings-list button,
+  .mobile-profile-actions button {
+    border-radius: 6px;
+    border-color: var(--line-soft);
+    background: transparent;
+  }
+
+  .mobile-settings-list button.danger {
+    color: #ff5252;
+    border-color: rgba(255, 82, 82, 0.7);
+    background: transparent;
+  }
+
+  .mobile-theme-switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    border: 1px solid var(--line-soft);
+    border-radius: 6px;
+    padding: 6px;
+  }
+
+  .mobile-theme-switch button {
+    min-block-size: 36px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-main);
+    text-align: center;
+    font-weight: 700;
+  }
+
+  .mobile-theme-switch button.active {
+    background: var(--surface-soft);
+    color: var(--text-main);
+  }
+
+  .mobile-profile-hero {
+    padding-top: 28px;
+  }
+
+  .mobile-profile-hero .dialog-avatar {
+    inline-size: 72px;
+    block-size: 72px;
+    flex-basis: 72px;
+    font-size: 1rem;
+  }
+
+  .chat-column {
+    background: var(--app-bg);
+  }
+
+  .chat-head {
+    min-block-size: 52px;
+    background: var(--card-strong);
+  }
+
+  .chat-stream {
+    border: 0;
+    border-radius: 0;
+    background: var(--chat-bg);
+  }
+
+  .message-list {
+    background: var(--chat-bg);
+    padding: 12px 8px;
+  }
+
+  .message-bubble {
+    border-radius: 8px;
+    padding: 8px 10px;
+    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
+  }
+
+  .composer {
+    min-block-size: 48px;
+    padding: 6px 8px;
+    background: var(--card-strong);
+  }
+
+  .compose-tools button {
+    inline-size: 34px;
+    min-inline-size: 34px;
+    block-size: 34px;
+    border-radius: 50%;
+  }
+
+  .send-button {
+    inline-size: 36px;
+    min-inline-size: 36px;
+    block-size: 36px;
+    border-radius: 8px;
+  }
+
+  .mobile-tabbar {
+    left: 12px;
+    right: 12px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    min-block-size: 54px;
+    block-size: 54px;
+    border: 0;
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--surface-soft) 96%, transparent);
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.18);
+    padding: 5px;
+  }
+
+  .mobile-tabbar button {
+    border-radius: 18px;
+    font-size: 0.64rem;
+    color: var(--text-main);
+  }
+
+  .mobile-tabbar button.active {
+    color: var(--accent);
+    background: var(--active-tab-bg);
+  }
+}
+
 @keyframes card-appear {
   from {
     opacity: 0;
