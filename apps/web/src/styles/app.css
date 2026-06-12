@@ -3387,6 +3387,15 @@
   max-inline-size: 100%;
 }
 
+.admin-action-button {
+  border: 1px solid transparent;
+  font-weight: 800;
+}
+
+.admin-action-button.danger {
+  color: #ff6d9d;
+}
+
 .admin-moderation-row {
   grid-template-columns: 84px minmax(0, 1fr) auto;
 }
@@ -3482,6 +3491,38 @@
 :root[data-theme="light"] .mantine-Button-root[data-variant="light"] {
   background: rgba(198, 232, 255, 0.68);
   color: #1681c7;
+}
+
+:root[data-theme="light"] .admin-status-badge {
+  border: 1px solid var(--line-soft);
+  background: #e8f1ff;
+  color: #2357bd;
+}
+
+:root[data-theme="light"] .admin-row-actions .admin-action-button {
+  border-color: #6e99f7;
+  background: #d8e8ff;
+  color: #075fb2;
+}
+
+:root[data-theme="light"] .admin-row-actions .admin-action-button:hover:not(:disabled) {
+  background: #c4dcff;
+}
+
+:root[data-theme="light"] .admin-row-actions .admin-action-button.danger {
+  border-color: #ff8a9d;
+  background: #ffe2e7;
+  color: #c6283d;
+}
+
+:root[data-theme="light"] .admin-row-actions .admin-action-button.danger:hover:not(:disabled) {
+  background: #ffd1da;
+}
+
+:root[data-theme="light"] .admin-row-actions .admin-action-button:disabled {
+  border-color: #b9c7dd;
+  background: #edf3fb;
+  color: #6b7d94;
 }
 
 .forward-modal-card {

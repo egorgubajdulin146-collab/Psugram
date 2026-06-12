@@ -231,6 +231,10 @@ const CUSTOM_STICKERS_KEY_PREFIX = "psugram_custom_stickers_v1";
 const SELF_DIALOG_ID = "dm-self";
 const CUSTOM_STICKER_MAX_BYTES = 1024 * 1024;
 const VIDEO_NOTE_SOFT_LIMIT_SECONDS = 60;
+const SPAM_SHORT_MESSAGE_MAX_CHARS = 2;
+const SPAM_SHORT_MESSAGE_LIMIT = 3;
+const SPAM_WINDOW_MS = 5000;
+const SPAM_COOLDOWN_MS = 10000;
 const FALLBACK_CALL_ICE_SERVERS: RTCIceServer[] = [
   { urls: "stun:stun.l.google.com:19302" },
   { urls: "stun:stun1.l.google.com:19302" }
@@ -1065,6 +1069,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const fileDragDepthRef = useRef(0);
   const remoteCallAudioRef = useRef<HTMLAudioElement | null>(null);
   const realtimeSocketRef = useRef<WebSocket | null>(null);
+  const shortMessageTimesRef = useRef<number[]>([]);
 
   const voiceRecorderRef = useRef<MediaRecorder | null>(null);
   const voiceChunksRef = useRef<Blob[]>([]);
@@ -1161,6 +1166,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const [adminActionLoading, setAdminActionLoading] = useState<string | null>(null);
   const [reportBanConfirmationId, setReportBanConfirmationId] = useState<string | null>(null);
   const [uiHint, setUiHint] = useState<string>("");
+  const [spamCooldownUntil, setSpamCooldownUntil] = useState(0);
   const [banNotice, setBanNotice] = useState<string | null>(null);
   const [userSearchResults, setUserSearchResults] = useState<SearchUser[]>([]);
   const [userSearchLoading, setUserSearchLoading] = useState(false);
@@ -1833,6 +1839,15 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   }, [uiHint]);
 
   useEffect(() => {
+    if (spamCooldownUntil <= Date.now()) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => setSpamCooldownUntil(0), spamCooldownUntil - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [spamCooldownUntil]);
+
+  useEffect(() => {
     if (!adminPanelOpen || !isSystemAdmin) {
       return;
     }
@@ -2145,6 +2160,35 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     };
   }, [recordingVideoNote]);
 
+  function getSpamCooldownSeconds(now = Date.now()) {
+    return Math.max(1, Math.ceil((spamCooldownUntil - now) / 1000));
+  }
+
+  function canSendTextWithoutSpamCooldown(text: string) {
+    const now = Date.now();
+    if (spamCooldownUntil > now) {
+      setUiHint(`Подождите ${getSpamCooldownSeconds(now)} секунд`);
+      return false;
+    }
+
+    const compactTextLength = text.replace(/\s/g, "").length;
+    if (compactTextLength > SPAM_SHORT_MESSAGE_MAX_CHARS) {
+      return true;
+    }
+
+    const recentShortMessages = shortMessageTimesRef.current.filter((time) => now - time <= SPAM_WINDOW_MS);
+    if (recentShortMessages.length >= SPAM_SHORT_MESSAGE_LIMIT) {
+      const cooldownUntil = now + SPAM_COOLDOWN_MS;
+      shortMessageTimesRef.current = [];
+      setSpamCooldownUntil(cooldownUntil);
+      setUiHint("Подождите 10 секунд");
+      return false;
+    }
+
+    shortMessageTimesRef.current = [...recentShortMessages, now];
+    return true;
+  }
+
   async function submitCurrentDraft() {
     const text = draft.trim();
     if (!text || !selectedDialog) {
@@ -2205,6 +2249,10 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       setSelectedMessageId(null);
       setDraft("");
       setShowEmojiPicker(false);
+      return;
+    }
+
+    if (!canSendTextWithoutSpamCooldown(text)) {
       return;
     }
 
@@ -4716,6 +4764,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   const openedVideoNoteProgressPercent = `${Math.round(openedVideoNoteProgress * 100)}%`;
   const openedVideoNotePlaying = openedVideoNote ? playingVideoNoteId === openedVideoNote.id : false;
   const showDraftCounter = draft.length >= 1200;
+  const spamSendBlocked = !editingMessageId && spamCooldownUntil > Date.now();
   const adminStats = adminOverview
     ? [
         { label: "Пользователи", value: adminOverview.users },
@@ -5561,7 +5610,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 ) : null}
               </div>
 
-              <button className="send-button" type="submit" disabled={!draft.trim()}>
+              <button className="send-button" type="submit" disabled={!draft.trim() || spamSendBlocked}>
                 <IconSend size={18} stroke={2} />
                 <span>{editingMessageId ? "Сохранить" : "Отправить"}</span>
               </button>
@@ -6448,14 +6497,15 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                         <small>@{item.handle} · id: {item.id}</small>
                       </span>
                       <div className="admin-row-actions">
-                        <Badge variant="light" color={item.verified ? "psuBlue" : "gray"}>
+                        <Badge className="admin-status-badge" variant="light" color={item.verified ? "psuBlue" : "gray"}>
                           {item.verified ? "Подтверждён" : "Без галочки"}
                         </Badge>
-                        <Badge variant="light" color={item.banned ? "red" : "green"}>
+                        <Badge className="admin-status-badge" variant="light" color={item.banned ? "red" : "green"}>
                           {item.banned ? "В бане" : "Активен"}
                         </Badge>
                         <Button
                           type="button"
+                          className="admin-action-button"
                           size="xs"
                           radius="md"
                           variant="light"
@@ -6468,6 +6518,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                         </Button>
                         <Button
                           type="button"
+                          className="admin-action-button danger"
                           size="xs"
                           radius="md"
                           color={item.banned ? "gray" : "red"}
