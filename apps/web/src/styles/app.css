@@ -90,7 +90,7 @@
   inline-size: min(500px, 100%);
   min-inline-size: 0;
   border-radius: 8px;
-  border: 1px solid var(--line);
+  border: 0;
   padding: clamp(20px, 4vw, 30px);
   background: var(--card-strong);
   box-shadow: var(--shadow);
