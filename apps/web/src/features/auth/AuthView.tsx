@@ -1,12 +1,9 @@
 import { FormEvent, useMemo, useState } from "react";
 import {
   Alert,
-  Badge,
   Box,
   Button,
   Checkbox,
-  Divider,
-  Group,
   Paper,
   PasswordInput,
   SegmentedControl,
@@ -14,7 +11,6 @@ import {
   Stack,
   Text,
   TextInput,
-  ThemeIcon,
   Title
 } from "@mantine/core";
 import {
@@ -22,9 +18,6 @@ import {
   IconLock,
   IconMessageCircle2,
   IconPhone,
-  IconSchool,
-  IconShieldCheck,
-  IconSparkles,
   IconUser
 } from "@tabler/icons-react";
 import { login, register } from "../../api/client";
@@ -100,57 +93,43 @@ export function AuthView({ onAuthenticated }: Props) {
   return (
     <Box className="auth-layout">
       <section className="auth-product-panel" aria-label="О PSUgram">
-        <Group gap="sm">
-          <ThemeIcon size={42} radius="md" color="cyan" variant="light">
-            <IconMessageCircle2 size={24} stroke={1.8} />
-          </ThemeIcon>
-          <Box>
-            <Text className="eyebrow">PSUGRAM WEB</Text>
-            <Title order={1}>Учебный мессенджер PSU</Title>
-          </Box>
-        </Group>
+        <Title order={1}>Учебный мессенджер PSU</Title>
 
-        <Text className="auth-lead">
-          Личные чаты, группы, голосовые, кружки и звонки в одном аккуратном интерфейсе.
-          PSUgram остаётся учебным проектом, но ощущается как нормальный рабочий мессенджер.
-        </Text>
-
-        <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm" className="auth-feature-grid">
+        <SimpleGrid cols={{ base: 2, sm: 2 }} spacing="sm" className="auth-feature-grid">
           <div className="auth-feature">
-            <IconShieldCheck size={22} stroke={1.8} />
             <span>Защищённые токены</span>
           </div>
           <div className="auth-feature">
-            <IconSparkles size={22} stroke={1.8} />
+            <span>Учебный формат</span>
+          </div>
+          <div className="auth-feature">
             <span>Живой realtime</span>
           </div>
           <div className="auth-feature">
-            <IconSchool size={22} stroke={1.8} />
-            <span>Учебный формат</span>
+            <span>Аккуратный интерфейс</span>
           </div>
         </SimpleGrid>
+
+        <div className="security-notice">
+          <p>
+            <strong>Важно!</strong> Это учебный проект. Не используйте свои личные пароли и не отправляйте
+            чувствительные данные в сообщениях.
+          </p>
+        </div>
       </section>
 
-      <Paper className="auth-card" shadow="xl" withBorder>
+      <Paper className="auth-card" shadow="xl">
         <Stack gap="lg">
-          <Group className="auth-card-head" justify="space-between" align="flex-start">
-            <Box className="auth-card-heading">
-              <Badge variant="light" color="cyan" radius="sm">
-                {mode === "login" ? "Вход" : "Регистрация"}
-              </Badge>
-              <Title order={2} mt={10}>
-                {mode === "login" ? "С возвращением" : "Новый аккаунт"}
-              </Title>
-              <Text c="dimmed" size="sm" mt={4}>
-                {mode === "login"
-                  ? "Войди по номеру телефона и продолжай переписку."
-                  : "Создай профиль, чтобы открыть личные чаты и группы."}
-              </Text>
-            </Box>
-            <ThemeIcon size={44} radius="md" color="cyan" variant="light">
-              <IconLock size={24} stroke={1.8} />
-            </ThemeIcon>
-          </Group>
+          <Box className="auth-card-heading">
+            <Title order={2}>
+              {mode === "login" ? "С возвращением" : "Новый аккаунт"}
+            </Title>
+            <Text c="dimmed" size="sm" mt={4}>
+              {mode === "login"
+                ? "Войдите по номеру телефона и продолжайте переписку."
+                : "Создайте профиль, чтобы открыть личные чаты и группы."}
+            </Text>
+          </Box>
 
           <SegmentedControl
             fullWidth
@@ -164,16 +143,6 @@ export function AuthView({ onAuthenticated }: Props) {
               { label: "Регистрация", value: "register" }
             ]}
           />
-
-          <Alert
-            color="pink"
-            variant="light"
-            icon={<IconAlertTriangle size={18} stroke={1.8} />}
-            title="Важно"
-          >
-            Учебный проект PSU. Не используйте реальные пароли и не отправляйте
-            чувствительные данные в сообщения.
-          </Alert>
 
           <form onSubmit={handleSubmit}>
             <Stack gap="md">
@@ -241,8 +210,6 @@ export function AuthView({ onAuthenticated }: Props) {
               </Button>
             </Stack>
           </form>
-
-          <Divider />
 
           <Text size="xs" c="dimmed" ta="center">
             PSUgram хранит токен входа локально и не просит лишних разрешений до записи медиа.
