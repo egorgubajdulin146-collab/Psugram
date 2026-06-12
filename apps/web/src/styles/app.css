@@ -4812,6 +4812,74 @@
   }
 }
 
+:root[data-theme="light"] .auth-card .mantine-SegmentedControl-root,
+:root[data-theme="light"] .mobile-theme-switch,
+:root[data-theme="light"] .folder-row button,
+:root[data-theme="light"] .mobile-settings-list button,
+:root[data-theme="light"] .mobile-profile-actions button,
+:root[data-theme="light"] .icon-button,
+:root[data-theme="light"] .compose-tools button,
+:root[data-theme="light"] .send-button {
+  border-color: var(--line);
+  background: var(--tool-button-bg);
+  color: var(--text-main);
+}
+
+:root[data-theme="light"] .auth-card .mantine-SegmentedControl-indicator,
+:root[data-theme="light"] .mobile-theme-switch button.active,
+:root[data-theme="light"] .folder-row button.active,
+:root[data-theme="light"] .mobile-settings-list button.active,
+:root[data-theme="light"] .mobile-profile-actions button.active,
+:root[data-theme="light"] .mobile-tabbar button.active {
+  background: var(--active-tab-bg);
+  color: var(--accent);
+}
+
+:root[data-theme="light"] .auth-card .mantine-SegmentedControl-label,
+:root[data-theme="light"] .auth-card .mantine-SegmentedControl-label[data-active] {
+  color: var(--text-main);
+}
+
+:root[data-theme="light"] .auth-card .mantine-Input-input,
+:root[data-theme="light"] .chat-list-search input,
+:root[data-theme="light"] .mobile-panel-search input,
+:root[data-theme="light"] .composer-field textarea {
+  border-color: var(--line-soft);
+  background: #fff;
+  color: var(--text-main);
+}
+
+:root[data-theme="light"] .auth-card .mantine-Checkbox-input {
+  border-color: var(--line);
+  background: #fff;
+}
+
+:root[data-theme="light"] .auth-card .mantine-Checkbox-input:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+:root[data-theme="light"] .auth-card .mantine-Checkbox-input:checked + .mantine-Checkbox-icon {
+  color: #fff;
+}
+
+:root[data-theme="light"] .dialog-list,
+:root[data-theme="light"] .mobile-contact-list {
+  border-color: var(--line);
+  background: #f6faff;
+}
+
+:root[data-theme="light"] .dialog-item,
+:root[data-theme="light"] .mobile-contacts-panel .dialog-item:hover,
+:root[data-theme="light"] .mobile-contacts-panel .dialog-item.active {
+  border-color: var(--line-soft);
+}
+
+:root[data-theme="light"] .mobile-tabbar {
+  border: 1px solid var(--line-soft);
+  background: rgba(255, 255, 255, 0.96);
+}
+
 @keyframes card-appear {
   from {
     opacity: 0;
