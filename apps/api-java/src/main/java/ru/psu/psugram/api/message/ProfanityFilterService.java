@@ -6,7 +6,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class ProfanityFilterService {
-  private static final String MASK = "***";
+  private static final String MASK = "****";
 
   private final List<Pattern> blockedPatterns = List.of(
     word("бля\\w*"),

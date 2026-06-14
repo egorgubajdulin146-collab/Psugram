@@ -51,7 +51,7 @@ class AdminReportSecurityTests {
           {"text":"Сообщение с сука внутри","kind":"text"}
         """))
       .andExpect(status().isOk())
-      .andExpect(jsonPath("$.text").value("Сообщение с *** внутри"))
+      .andExpect(jsonPath("$.text").value("Сообщение с **** внутри"))
       .andReturn()
       .getResponse()
       .getContentAsString()).path("id").asText();
@@ -98,7 +98,7 @@ class AdminReportSecurityTests {
         .header("Authorization", bearer(admin.token())))
       .andExpect(status().isOk())
       .andExpect(jsonPath("$[0].messageId").value(textMessageId))
-      .andExpect(jsonPath("$[0].text").value("Сообщение с *** внутри"))
+      .andExpect(jsonPath("$[0].text").value("Сообщение с **** внутри"))
       .andExpect(jsonPath("$[1].messageId").value(imageMessageId))
       .andExpect(jsonPath("$[1].mediaUrl").isString())
       .andReturn()
