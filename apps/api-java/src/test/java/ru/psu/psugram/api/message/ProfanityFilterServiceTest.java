@@ -11,5 +11,6 @@ class ProfanityFilterServiceTest {
   void masksBlockedWordsWithoutChangingCleanText() {
     assertThat(filter.mask("Привет, нормальное сообщение")).isEqualTo("Привет, нормальное сообщение");
     assertThat(filter.mask("Сообщение с сука внутри")).isEqualTo("Сообщение с **** внутри");
+    assertThat(filter.mask("Сообщение с блять внутри")).isEqualTo("Сообщение с **** внутри");
   }
 }

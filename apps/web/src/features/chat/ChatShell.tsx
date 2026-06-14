@@ -616,6 +616,32 @@ function isBackendDialogId(dialogId: string): boolean {
   return dialogId !== SELF_DIALOG_ID && !dialogId.startsWith("dm-") && !dialogId.startsWith("dlg-") && !dialogId.startsWith("grp-");
 }
 
+const PROFANITY_MASK = "****";
+const PROFANITY_PATTERNS = [
+  "бля",
+  "сука",
+  "хуй",
+  "хуе",
+  "хуё",
+  "пизд",
+  "еба",
+  "ёба",
+  "ебл",
+  "ёбл",
+  "ебан",
+  "ёбан",
+  "муд",
+  "гандон",
+  "долбо"
+].map((stem) => new RegExp(`(^|[^\\p{L}\\p{N}_])${stem}[\\p{L}\\p{N}_]*(?=$|[^\\p{L}\\p{N}_])`, "giu"));
+
+function maskProfanity(value: string): string {
+  return PROFANITY_PATTERNS.reduce(
+    (result, pattern) => result.replace(pattern, `$1${PROFANITY_MASK}`),
+    value
+  );
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -2194,11 +2220,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     if (!text || !selectedDialog) {
       return;
     }
+    const maskedText = maskProfanity(text);
 
     if (editingMessageId) {
       if (isBackendDialogId(selectedDialog.id)) {
         try {
-          const updated = await editBackendMessage(token, editingMessageId, text);
+          const updated = await editBackendMessage(token, editingMessageId, maskedText);
           const nextMessage = backendMessageToChatMessage(updated, token);
           setDialogs((prev) =>
             prev.map((dialog) => {
@@ -2235,7 +2262,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             message.id === editingMessageId
               ? {
                   ...message,
-                  text,
+                  text: maskedText,
                   time: nowTime()
                 }
               : message
@@ -2258,7 +2285,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
     if (isBackendDialogId(selectedDialog.id)) {
       try {
-        const created = await sendBackendMessage(token, selectedDialog.id, text, replyDraft?.id ?? null);
+        const created = await sendBackendMessage(token, selectedDialog.id, maskedText, replyDraft?.id ?? null);
         const message = backendMessageToChatMessage(created, token);
         appendSentBackendMessage(selectedDialog.id, message);
       } catch (error) {
@@ -2266,7 +2293,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         return;
       }
     } else {
-      appendMessage(selectedDialog.id, buildTextMessage(text, replyDraft), text);
+      appendMessage(selectedDialog.id, buildTextMessage(maskedText, replyDraft), maskedText);
     }
 
     setDraft("");
@@ -3452,7 +3479,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                 messageType: "sticker",
                 originalMimeType: sticker.mimeType ?? "image/png"
               })
-            : await sendBackendMessage(token, selectedDialog.id, sticker.symbol, replyDraft?.id ?? null, "sticker");
+            : await sendBackendMessage(token, selectedDialog.id, maskProfanity(sticker.symbol), replyDraft?.id ?? null, "sticker");
         const message = backendMessageToChatMessage(created, token);
         appendSentBackendMessage(selectedDialog.id, message);
       } catch (error) {
@@ -3460,7 +3487,8 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         return;
       }
     } else {
-      appendMessage(selectedDialog.id, buildStickerMessage(sticker, replyDraft), `Стикер ${sticker.symbol}`);
+      const maskedSticker = { ...sticker, symbol: maskProfanity(sticker.symbol) };
+      appendMessage(selectedDialog.id, buildStickerMessage(maskedSticker, replyDraft), `Стикер ${maskedSticker.symbol}`);
     }
 
     setShowEmojiPicker(false);

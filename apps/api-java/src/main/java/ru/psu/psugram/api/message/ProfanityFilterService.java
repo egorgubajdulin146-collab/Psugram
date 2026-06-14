@@ -9,21 +9,21 @@ public class ProfanityFilterService {
   private static final String MASK = "****";
 
   private final List<Pattern> blockedPatterns = List.of(
-    word("бля\\w*"),
-    word("сука\\w*"),
-    word("хуй\\w*"),
-    word("хуе\\w*"),
-    word("хуё\\w*"),
-    word("пизд\\w*"),
-    word("еба\\w*"),
-    word("ёба\\w*"),
-    word("ебл\\w*"),
-    word("ёбл\\w*"),
-    word("ебан\\w*"),
-    word("ёбан\\w*"),
-    word("муд\\w*"),
-    word("гандон\\w*"),
-    word("долбо\\w*")
+    word(stem("бля")),
+    word(stem("сука")),
+    word(stem("хуй")),
+    word(stem("хуе")),
+    word(stem("хуё")),
+    word(stem("пизд")),
+    word(stem("еба")),
+    word(stem("ёба")),
+    word(stem("ебл")),
+    word(stem("ёбл")),
+    word(stem("ебан")),
+    word(stem("ёбан")),
+    word(stem("муд")),
+    word(stem("гандон")),
+    word(stem("долбо"))
   );
 
   public String mask(String value) {
@@ -40,5 +40,9 @@ public class ProfanityFilterService {
 
   private static Pattern word(String value) {
     return Pattern.compile("(?iu)(?<![\\p{L}\\p{N}_])" + value + "(?![\\p{L}\\p{N}_])");
+  }
+
+  private static String stem(String value) {
+    return value + "[\\p{L}\\p{N}_]*";
   }
 }
