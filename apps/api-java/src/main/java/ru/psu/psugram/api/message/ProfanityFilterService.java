@@ -2,6 +2,7 @@ package ru.psu.psugram.api.message;
 
 import java.util.List;
 import java.util.regex.Pattern;
+
 import org.springframework.stereotype.Service;
 
 @Service
@@ -22,6 +23,8 @@ public class ProfanityFilterService {
     word(stem("ебан")),
     word(stem("ёбан")),
     word(stem("муд")),
+    word(stem("пидр")),
+    word(stem("пидар")),
     word(stem("гандон")),
     word(stem("долбо"))
   );
