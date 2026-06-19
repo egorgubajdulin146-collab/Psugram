@@ -488,6 +488,14 @@ function getDialogSubtitleFromMessage(message: ChatMessage): string {
   return `Кружок ${formatDuration(message.durationSec)}`;
 }
 
+function getReplyPreviewText(value: string, maxLength = 90): string {
+  const normalized = value.replace(/\s+/g, " ").trim();
+  if (normalized.length <= maxLength) {
+    return normalized;
+  }
+  return `${normalized.slice(0, maxLength - 1).trimEnd()}…`;
+}
+
 function formatBackendTime(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
@@ -4636,10 +4644,18 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
   function renderMessageBody(message: ChatMessage) {
     const replyBlock = message.replyTo ? (
-      <div className="message-reply-chip">
+      <button
+        type="button"
+        className="message-reply-chip"
+        onClick={(event) => {
+          event.stopPropagation();
+          revealMessage(message.replyTo?.id ?? "");
+        }}
+        aria-label={`Перейти к сообщению пользователя ${message.replyTo.author}`}
+      >
         <strong>{renderHighlightedText(message.replyTo.author)}</strong>
-        <span>{renderHighlightedText(message.replyTo.text)}</span>
-      </div>
+        <span title={message.replyTo.text}>{renderHighlightedText(getReplyPreviewText(message.replyTo.text))}</span>
+      </button>
     ) : null;
 
     if (message.kind === "text") {
@@ -5436,7 +5452,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                   {pinnedMessages.map((message) => (
                     <article
                       key={message.id}
-                      className={`message-bubble pinned-preview ${message.mine ? "mine" : ""} ${selectedMessageId === message.id ? "selected" : ""} ${message.kind === "video_note" ? "video-note-message" : ""} ${message.kind === "sticker" ? "sticker-bubble" : ""} ${message.kind === "file" && message.mimeType?.startsWith("image/") ? "image-message" : ""}`}
+                      className={`message-bubble pinned-preview ${message.mine ? "mine" : ""} ${message.replyTo ? "has-reply" : ""} ${selectedMessageId === message.id ? "selected" : ""} ${message.kind === "video_note" ? "video-note-message" : ""} ${message.kind === "sticker" ? "sticker-bubble" : ""} ${message.kind === "file" && message.mimeType?.startsWith("image/") ? "image-message" : ""}`}
                       onClick={() => revealMessage(message.id)}
                       onContextMenu={(event) => handleMessageContextMenu(event, message)}
                     >
@@ -5475,7 +5491,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                           ref={(node) => {
                             messageRefs.current[message.id] = node;
                           }}
-                          className={`message-bubble ${message.mine ? "mine" : ""} ${selectedMessageId === message.id ? "selected" : ""} ${activeSearchMessageId === message.id ? "search-match-active" : ""} ${message.pinned ? "pinned" : ""} ${message.kind === "video_note" ? "video-note-message" : ""} ${message.kind === "sticker" ? "sticker-bubble" : ""} ${message.kind === "file" && message.mimeType?.startsWith("image/") ? "image-message" : ""}`}
+                          className={`message-bubble ${message.mine ? "mine" : ""} ${message.replyTo ? "has-reply" : ""} ${selectedMessageId === message.id ? "selected" : ""} ${activeSearchMessageId === message.id ? "search-match-active" : ""} ${message.pinned ? "pinned" : ""} ${message.kind === "video_note" ? "video-note-message" : ""} ${message.kind === "sticker" ? "sticker-bubble" : ""} ${message.kind === "file" && message.mimeType?.startsWith("image/") ? "image-message" : ""}`}
                           onContextMenu={(event) => handleMessageContextMenu(event, message)}
                           onClick={() => setSelectedMessageId((current) => (current === message.id ? null : message.id))}
                         >

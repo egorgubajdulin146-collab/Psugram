@@ -12,4 +12,6 @@ apps/api/data/*.sqlite*
 apps/api/uploads/*
 apps/api-java/target
 apps/api-java/data
+/data/
+/pkcs11.txt
 *.tsbuildinfo

@@ -1358,13 +1358,35 @@
 }
 
 .message-reply-chip {
-  border-left: 2px solid var(--accent);
-  border-radius: 10px;
-  background: var(--reply-chip-bg);
-  padding: 6px 9px;
-  margin-bottom: 8px;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-left: 4px solid var(--accent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--reply-chip-bg) 88%, var(--accent) 12%);
+  padding: 7px 10px 8px;
+  margin: 0 0 8px;
   display: grid;
-  gap: 3px;
+  gap: 2px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.message-reply-chip:hover {
+  background: color-mix(in srgb, var(--reply-chip-bg) 75%, var(--accent) 25%);
+}
+
+.message-bubble.has-reply {
+  width: min(420px, 72%);
+  min-width: min(280px, 72vw);
+}
+
+.message-bubble.has-reply p {
+  display: block;
+  font-size: clamp(1rem, 1.4vw, 1.08rem);
 }
 
 .message-reply-chip strong,
@@ -1377,7 +1399,8 @@
 
 .message-reply-chip strong {
   color: var(--accent-strong);
-  font-size: 0.78rem;
+  font-size: 0.88rem;
+  line-height: 1.2;
 }
 
 .message-bubble.mine .message-reply-chip strong {
@@ -1386,7 +1409,8 @@
 
 .message-reply-chip span {
   color: var(--text-subtle);
-  font-size: 0.76rem;
+  font-size: 0.86rem;
+  line-height: 1.28;
 }
 
 .message-bubble.mine .message-reply-chip span {
