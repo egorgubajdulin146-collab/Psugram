@@ -67,14 +67,16 @@ public class MessageController {
     @PathVariable String chatId,
     @RequestPart("file") MultipartFile file,
     @RequestParam(defaultValue = "file") String messageType,
-    @RequestParam(required = false) Double durationSec
+    @RequestParam(required = false) Double durationSec,
+    @RequestParam(required = false) String replyToMessageId
   ) {
     return messageService.uploadAttachment(
       authService.requireUser(authorization),
       chatId,
       file,
       messageType,
-      durationSec
+      durationSec,
+      replyToMessageId
     );
   }
 

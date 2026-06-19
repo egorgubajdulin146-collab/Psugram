@@ -94,7 +94,7 @@ public class MessageService {
       chat,
       user,
       profanityFilter.mask(request.text().trim()),
-      request.replyToMessageId(),
+      requireReplyMessageId(chat, request.replyToMessageId()),
       normalizeTextKind(request.kind())
     ));
 
@@ -108,7 +108,8 @@ public class MessageService {
     String chatId,
     MultipartFile file,
     String requestedKind,
-    Double durationSec
+    Double durationSec,
+    String replyToMessageId
   ) {
     ChatDialog chat = chatService.requireMemberChat(chatId, user);
     chatService.revealChatForMembers(chat);
@@ -138,7 +139,7 @@ public class MessageService {
       throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Не удалось сохранить файл");
     }
 
-    ChatMessage message = messages.save(new ChatMessage(
+    ChatMessage pendingMessage = new ChatMessage(
       chat,
       user,
       kind,
@@ -147,7 +148,9 @@ public class MessageService {
       normalizedMimeType,
       file.getSize(),
       normalizeDuration(kind, durationSec)
-    ));
+    );
+    pendingMessage.setReplyToMessageId(requireReplyMessageId(chat, replyToMessageId));
+    ChatMessage message = messages.save(pendingMessage);
     realtimeHub.broadcastChatUpdated(chat, "message.attachment", user.getId(), message.getId());
     return toDto(message, user);
   }
@@ -201,13 +204,7 @@ public class MessageService {
     ChatDialog targetChat = chatService.requireMemberChat(request.targetChatId(), user);
     chatService.revealChatForMembers(targetChat);
 
-    ChatMessage forwarded = messages.save(new ChatMessage(
-      targetChat,
-      user,
-      profanityFilter.mask(source.getText()),
-      null,
-      source.getKind()
-    ));
+    ChatMessage forwarded = messages.save(ChatMessage.forwarded(targetChat, user, source));
 
     realtimeHub.broadcastChatUpdated(targetChat, "message.forward", user.getId(), forwarded.getId());
     return toDto(forwarded, user);
@@ -276,6 +273,19 @@ public class MessageService {
     }
 
     return message;
+  }
+
+  private String requireReplyMessageId(ChatDialog chat, String replyToMessageId) {
+    if (replyToMessageId == null || replyToMessageId.isBlank()) {
+      return null;
+    }
+
+    ChatMessage replyMessage = messages.findById(replyToMessageId)
+      .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Сообщение для ответа не найдено"));
+    if (!replyMessage.getChat().getId().equals(chat.getId())) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Нельзя ответить на сообщение из другого чата");
+    }
+    return replyMessage.getId();
   }
 
   private MessageDto toDto(ChatMessage message, UserAccount user) {

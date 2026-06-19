@@ -63,6 +63,7 @@ import {
   deleteBackendMessage,
   dismissAdminReport,
   editBackendMessage,
+  forwardBackendMessage,
   getAdminMe,
   getAdminOverview,
   getCallIceServers,
@@ -560,7 +561,11 @@ function backendChatToDialog(chat: BackendChat, messages: ChatMessage[] = []): D
   };
 }
 
-function backendMessageToChatMessage(message: BackendMessage, token: string): ChatMessage {
+function backendMessageToChatMessage(
+  message: BackendMessage,
+  token: string,
+  replyTo: MessageReplyDraft | null = null
+): ChatMessage {
   const mediaUrl = message.mediaUrl
     ? resolveMediaUrl(message.mediaUrl, token)
     : null;
@@ -584,7 +589,7 @@ function backendMessageToChatMessage(message: BackendMessage, token: string): Ch
     fileSize: message.fileSize,
     mediaUrl,
     mimeType: message.mimeType,
-    replyTo: null,
+    replyTo,
     pinned: message.pinned,
     reactions: message.reactions ?? []
   };
@@ -2236,7 +2241,8 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       if (isBackendDialogId(selectedDialog.id)) {
         try {
           const updated = await editBackendMessage(token, editingMessageId, maskedText);
-          const nextMessage = backendMessageToChatMessage(updated, token);
+          const previousMessage = selectedDialog.messages.find((message) => message.id === editingMessageId);
+          const nextMessage = backendMessageToChatMessage(updated, token, previousMessage?.replyTo ?? null);
           setDialogs((prev) =>
             prev.map((dialog) => {
               if (dialog.id !== selectedDialog.id) {
@@ -2296,7 +2302,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     if (isBackendDialogId(selectedDialog.id)) {
       try {
         const created = await sendBackendMessage(token, selectedDialog.id, maskedText, replyDraft?.id ?? null);
-        const message = backendMessageToChatMessage(created, token);
+        const message = backendMessageToChatMessage(created, token, replyDraft);
         appendSentBackendMessage(selectedDialog.id, message);
       } catch (error) {
         setUiHint(error instanceof Error ? error.message : "Не удалось отправить сообщение");
@@ -2419,9 +2425,26 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
   }
 
   function mapVisibleBackendMessages(messages: BackendMessage[]): ChatMessage[] {
-    return messages
-      .filter((message) => !deletedMessageIdsRef.current.has(message.id))
-      .map((message) => backendMessageToChatMessage(message, token));
+    const visibleMessages = messages.filter((message) => !deletedMessageIdsRef.current.has(message.id));
+    const messagesById = new Map(visibleMessages.map((message) => [message.id, message]));
+
+    return visibleMessages.map((message) => {
+      const replySource = message.replyToMessageId
+        ? messagesById.get(message.replyToMessageId)
+        : null;
+      const replySourceMessage = replySource
+        ? backendMessageToChatMessage(replySource, token)
+        : null;
+      const replyTo = replySourceMessage
+        ? {
+          id: replySourceMessage.id,
+          author: replySourceMessage.author,
+          text: getDialogSubtitleFromMessage(replySourceMessage)
+        }
+        : null;
+
+      return backendMessageToChatMessage(message, token, replyTo);
+    });
   }
 
   async function refreshBackendDialogMessages(dialogId: string) {
@@ -2646,7 +2669,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     if (isBackendDialogId(selectedDialog.id)) {
       try {
         const updated = await toggleBackendMessagePin(token, message.id);
-        const nextMessage = backendMessageToChatMessage(updated, token);
+        const nextMessage = backendMessageToChatMessage(updated, token, message.replyTo ?? null);
         setDialogs((prev) =>
           prev.map((dialog) => {
             if (dialog.id !== selectedDialog.id) {
@@ -2701,7 +2724,8 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     if (isBackendDialogId(selectedDialog.id)) {
       try {
         const updated = await toggleBackendMessageReaction(token, messageId, emoji);
-        const nextMessage = backendMessageToChatMessage(updated, token);
+        const previousMessage = selectedDialog.messages.find((message) => message.id === messageId);
+        const nextMessage = backendMessageToChatMessage(updated, token, previousMessage?.replyTo ?? null);
         setDialogs((prev) =>
           prev.map((dialog) => {
             if (dialog.id !== selectedDialog.id) {
@@ -2787,7 +2811,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     setSelectedMessageId(null);
   }
 
-  function handleForwardToDialog(targetDialogId: string) {
+  async function handleForwardToDialog(targetDialogId: string) {
     if (!forwardDraft) {
       return;
     }
@@ -2797,8 +2821,32 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       return;
     }
 
-    const forwardedMessage = cloneMessageForForward(forwardDraft.message);
-    appendMessage(targetDialogId, forwardedMessage, getDialogSubtitleFromMessage(forwardedMessage));
+    try {
+      if (isBackendDialogId(forwardDraft.sourceDialogId) && isBackendDialogId(targetDialogId)) {
+        const created = await forwardBackendMessage(token, forwardDraft.message.id, targetDialogId);
+        appendSentBackendMessage(targetDialogId, backendMessageToChatMessage(created, token));
+      } else if (isBackendDialogId(targetDialogId)) {
+        if (forwardDraft.message.kind !== "text" && forwardDraft.message.kind !== "sticker") {
+          setUiHint("Это локальное вложение нельзя переслать в серверный чат");
+          return;
+        }
+        const created = await sendBackendMessage(
+          token,
+          targetDialogId,
+          forwardDraft.message.text,
+          null,
+          forwardDraft.message.kind
+        );
+        appendSentBackendMessage(targetDialogId, backendMessageToChatMessage(created, token));
+      } else {
+        const forwardedMessage = cloneMessageForForward(forwardDraft.message);
+        appendMessage(targetDialogId, forwardedMessage, getDialogSubtitleFromMessage(forwardedMessage));
+      }
+    } catch (error) {
+      setUiHint(error instanceof Error ? error.message : "Не удалось переслать сообщение");
+      return;
+    }
+
     setSelectedDialogId(targetDialogId);
     setForwardDraft(null);
     setSelectedMessageId(null);
@@ -3499,10 +3547,11 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
             ? await uploadBackendAttachment(token, selectedDialog.id, dataUrlToBlob(sticker.symbol), {
                 fileName: sticker.fileName ?? `${sticker.key}.png`,
                 messageType: "sticker",
-                originalMimeType: sticker.mimeType ?? "image/png"
+                originalMimeType: sticker.mimeType ?? "image/png",
+                replyToMessageId: replyDraft?.id ?? null
               })
             : await sendBackendMessage(token, selectedDialog.id, maskProfanity(sticker.symbol), replyDraft?.id ?? null, "sticker");
-        const message = backendMessageToChatMessage(created, token);
+        const message = backendMessageToChatMessage(created, token, replyDraft);
         appendSentBackendMessage(selectedDialog.id, message);
       } catch (error) {
         setUiHint(error instanceof Error ? error.message : "Не удалось отправить стикер");
@@ -3719,10 +3768,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         const created = await uploadBackendAttachment(token, selectedDialog.id, file, {
           fileName: file.name,
           messageType: file.type.startsWith("image/") ? "image" : "file",
-          originalMimeType: file.type || null
+          originalMimeType: file.type || null,
+          replyToMessageId: replyDraft?.id ?? null
         });
-        const message = backendMessageToChatMessage(created, token);
+        const message = backendMessageToChatMessage(created, token, replyDraft);
         appendSentBackendMessage(selectedDialog.id, message);
+        setReplyDraft(null);
         setUiHint(`Файл отправлен: ${file.name}`);
       } catch (error) {
         setUiHint(error instanceof Error ? error.message : "Не удалось отправить файл");
@@ -3742,10 +3793,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       fileName: file.name,
       fileSize: file.size,
       mediaUrl: URL.createObjectURL(file),
-      mimeType: file.type || null
+      mimeType: file.type || null,
+      replyTo: replyDraft
     };
 
     appendMessage(selectedDialog.id, message, `Файл: ${file.name}`);
+    setReplyDraft(null);
     setUiHint(`Файл добавлен: ${file.name}`);
   }
 
@@ -3840,6 +3893,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
     try {
       const dialogId = selectedDialog.id;
+      const recordingReplyDraft = replyDraft;
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mimeType = getPreferredVoiceMimeType();
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
@@ -3889,10 +3943,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               fileName,
               messageType: "voice",
               durationSec: elapsedSec,
-              originalMimeType: blobMimeType
+              originalMimeType: blobMimeType,
+              replyToMessageId: recordingReplyDraft?.id ?? null
             });
-            const message = backendMessageToChatMessage(created, token);
+            const message = backendMessageToChatMessage(created, token, recordingReplyDraft);
             appendSentBackendMessage(dialogId, message);
+            setReplyDraft(null);
             setUiHint("Голосовое отправлено");
           } catch (error) {
             setUiHint(error instanceof Error ? error.message : "Не удалось отправить голосовое");
@@ -3914,10 +3970,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           fileName,
           fileSize: blob.size,
           mediaUrl,
-          mimeType: blobMimeType
+          mimeType: blobMimeType,
+          replyTo: recordingReplyDraft
         };
 
         appendMessage(dialogId, message, `Голосовое ${formatDuration(elapsedSec)}`);
+        setReplyDraft(null);
         setUiHint("Голосовое отправлено");
       };
 
@@ -3973,6 +4031,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
     try {
       const dialogId = selectedDialog.id;
+      const recordingReplyDraft = replyDraft;
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: "user",
@@ -4033,10 +4092,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
               fileName,
               messageType: "video_note",
               durationSec: elapsedSec,
-              originalMimeType: blobMimeType
+              originalMimeType: blobMimeType,
+              replyToMessageId: recordingReplyDraft?.id ?? null
             });
-            const message = backendMessageToChatMessage(created, token);
+            const message = backendMessageToChatMessage(created, token, recordingReplyDraft);
             appendSentBackendMessage(dialogId, message);
+            setReplyDraft(null);
             setUiHint("Кружок отправлен");
           } catch (error) {
             setUiHint(error instanceof Error ? error.message : "Не удалось отправить кружок");
@@ -4058,10 +4119,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
           fileName,
           fileSize: blob.size,
           mediaUrl,
-          mimeType: blobMimeType
+          mimeType: blobMimeType,
+          replyTo: recordingReplyDraft
         };
 
         appendMessage(dialogId, message, `Кружок ${formatDuration(elapsedSec)}`);
+        setReplyDraft(null);
         setUiHint("Кружок отправлен");
       };
 
@@ -6904,7 +6967,9 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
                   key={dialog.id}
                   type="button"
                   className="forward-target"
-                  onClick={() => handleForwardToDialog(dialog.id)}
+                  onClick={() => {
+                    void handleForwardToDialog(dialog.id);
+                  }}
                 >
                   {renderDialogPresenceAvatar(dialog)}
                   <span className="forward-target-copy">

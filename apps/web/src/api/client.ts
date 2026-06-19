@@ -495,6 +495,7 @@ export function uploadBackendAttachment(
     messageType?: "file" | "image" | "voice" | "video_note" | "sticker";
     durationSec?: number | null;
     originalMimeType?: string | null;
+    replyToMessageId?: string | null;
   }
 ) {
   const formData = new FormData();
@@ -505,6 +506,9 @@ export function uploadBackendAttachment(
   }
   if (options.originalMimeType) {
     formData.append("originalMimeType", options.originalMimeType);
+  }
+  if (options.replyToMessageId) {
+    formData.append("replyToMessageId", options.replyToMessageId);
   }
 
   return request<BackendMessage>(`/api/messages/chat/${chatId}/attachments`, {
@@ -526,6 +530,14 @@ export function deleteBackendMessage(token: string, messageId: string) {
   return request<void>(`/api/messages/${messageId}`, {
     method: "DELETE",
     token
+  });
+}
+
+export function forwardBackendMessage(token: string, messageId: string, targetChatId: string) {
+  return request<BackendMessage>(`/api/messages/${messageId}/forward`, {
+    method: "POST",
+    token,
+    body: { targetChatId }
   });
 }
 

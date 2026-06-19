@@ -97,6 +97,16 @@ public class ChatMessage {
     this.createdAt = OffsetDateTime.now();
   }
 
+  public static ChatMessage forwarded(ChatDialog chat, UserAccount sender, ChatMessage source) {
+    ChatMessage forwarded = new ChatMessage(chat, sender, source.getText(), null, source.getKind());
+    forwarded.fileName = source.fileName;
+    forwarded.storedFileName = source.storedFileName;
+    forwarded.mimeType = source.mimeType;
+    forwarded.fileSize = source.fileSize;
+    forwarded.durationSec = source.durationSec;
+    return forwarded;
+  }
+
   public String getId() {
     return id;
   }
@@ -144,6 +154,10 @@ public class ChatMessage {
 
   public String getReplyToMessageId() {
     return replyToMessageId;
+  }
+
+  public void setReplyToMessageId(String replyToMessageId) {
+    this.replyToMessageId = replyToMessageId;
   }
 
   public boolean isPinned() {
