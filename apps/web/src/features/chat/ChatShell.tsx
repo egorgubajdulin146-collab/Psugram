@@ -57,6 +57,7 @@ import {
   addGroupMember,
   createBackendChat,
   createRealtimeSocket,
+  deleteBackendDirectChat,
   deleteAdminGroup,
   deleteBackendGroup,
   deleteBackendMessage,
@@ -1123,6 +1124,8 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
   const [dialogs, setDialogs] = useState<DialogItem[]>(initialDialogs);
   const dialogsRef = useRef<DialogItem[]>(initialDialogs);
+  const deletedDialogIdsRef = useRef<Set<string>>(new Set());
+  const deletedMessageIdsRef = useRef<Set<string>>(new Set());
   const [folders, setFolders] = useState<FolderItem[]>(initialFolders);
   const [selectedDialogId, setSelectedDialogId] = useState<string>(initialSelectedDialogId);
   const [activeFolderId, setActiveFolderId] = useState<string>(initialActiveFolderId);
@@ -1491,11 +1494,13 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
     async function loadChatsFromBackend() {
       try {
-        const chats = await listBackendChats(token);
+        const chats = (await listBackendChats(token)).filter(
+          (chat) => !deletedDialogIdsRef.current.has(chat.id)
+        );
         const dialogsFromBackend = await Promise.all(
           chats.map(async (chat) => {
             const messages = await listBackendMessages(token, chat.id);
-            return backendChatToDialog(chat, messages.map((message) => backendMessageToChatMessage(message, token)));
+            return backendChatToDialog(chat, mapVisibleBackendMessages(messages));
           })
         );
 
@@ -1533,11 +1538,13 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
 
     async function refreshChatsFromBackend() {
       try {
-        const chats = await listBackendChats(token);
+        const chats = (await listBackendChats(token)).filter(
+          (chat) => !deletedDialogIdsRef.current.has(chat.id)
+        );
         const dialogsFromBackend = await Promise.all(
           chats.map(async (chat) => {
             const messages = await listBackendMessages(token, chat.id);
-            return backendChatToDialog(chat, messages.map((message) => backendMessageToChatMessage(message, token)));
+            return backendChatToDialog(chat, mapVisibleBackendMessages(messages));
           })
         );
 
@@ -1573,6 +1580,9 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         }
 
         if (event.type === "dm.updated") {
+          if (event.reason.startsWith("message.")) {
+            deletedDialogIdsRef.current.delete(event.dmId);
+          }
           if (event.actorUserId) {
             setTypingByDialog((prev) => {
               const dialogTyping = prev[event.dmId];
@@ -1674,7 +1684,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         setDialogs((prev) =>
           prev.map((dialog) =>
             dialog.id === selectedDialogId
-              ? updateDialogMetaFromMessages(dialog, messages.map((message) => backendMessageToChatMessage(message, token)))
+              ? updateDialogMetaFromMessages(dialog, mapVisibleBackendMessages(messages))
               : dialog
           )
         );
@@ -1723,7 +1733,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
         setDialogs((prev) =>
           prev.map((dialog) =>
             dialog.id === selectedDialogId
-              ? updateDialogMetaFromMessages(dialog, messages.map((message) => backendMessageToChatMessage(message, token)))
+              ? updateDialogMetaFromMessages(dialog, mapVisibleBackendMessages(messages))
               : dialog
           )
         );
@@ -2408,6 +2418,12 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     void refreshBackendDialogMessages(dialogId);
   }
 
+  function mapVisibleBackendMessages(messages: BackendMessage[]): ChatMessage[] {
+    return messages
+      .filter((message) => !deletedMessageIdsRef.current.has(message.id))
+      .map((message) => backendMessageToChatMessage(message, token));
+  }
+
   async function refreshBackendDialogMessages(dialogId: string) {
     if (!isBackendDialogId(dialogId)) {
       return;
@@ -2418,7 +2434,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
       setDialogs((prev) =>
         prev.map((dialog) =>
           dialog.id === dialogId
-            ? updateDialogMetaFromMessages(dialog, messages.map((message) => backendMessageToChatMessage(message, token)))
+            ? updateDialogMetaFromMessages(dialog, mapVisibleBackendMessages(messages))
             : dialog
         )
       );
@@ -2536,6 +2552,7 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     if (isBackendDialogId(selectedDialog.id)) {
       try {
         await deleteBackendMessage(token, messageId);
+        deletedMessageIdsRef.current.add(messageId);
       } catch (error) {
         setUiHint(error instanceof Error ? error.message : "Не удалось удалить сообщение");
         return;
@@ -2816,8 +2833,13 @@ export function ChatShell({ token, user, onUserUpdate, onLogout }: Props) {
     }
 
     try {
-      if (isBackendGroup) {
-        await deleteBackendGroup(token, selectedDialog.id);
+      if (isBackendDialogId(selectedDialog.id)) {
+        if (isBackendGroup) {
+          await deleteBackendGroup(token, selectedDialog.id);
+        } else {
+          await deleteBackendDirectChat(token, selectedDialog.id);
+        }
+        deletedDialogIdsRef.current.add(selectedDialog.id);
       }
 
       const nextSelectedId =

@@ -50,6 +50,7 @@ public class ChatService {
   @Transactional(readOnly = true)
   public List<ChatDto> list(UserAccount user) {
     return members.findByUserOrderByJoinedAtDesc(user).stream()
+      .filter((member) -> !member.isHidden())
       .map(ChatMember::getChat)
       .map((chat) -> toDto(chat, user))
       .toList();
@@ -67,6 +68,10 @@ public class ChatService {
     List<ChatDialog> existing = members.findDirectChatsBetween(user, target);
     if (!existing.isEmpty()) {
       ChatDialog chat = existing.get(0);
+      members.findByChatAndUser(chat, user).ifPresent((member) -> {
+        member.setHidden(false);
+        members.save(member);
+      });
       realtimeHub.broadcastChatUpdated(chat, "chat.open", user.getId(), null);
       return toDto(chat, user);
     }
@@ -107,6 +112,32 @@ public class ChatService {
     realtimeHub.broadcastChatUpdated(chat, "chat.delete", user.getId(), null);
     members.deleteByChat(chat);
     chats.delete(chat);
+  }
+
+  @Transactional
+  public void deleteDirect(String chatId, UserAccount user) {
+    ChatDialog chat = requireMemberChat(chatId, user);
+    if (chat.getType() != ChatType.DIRECT) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Удалять через этот endpoint можно только личные чаты");
+    }
+
+    ChatMember member = members.findByChatAndUser(chat, user)
+      .orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, "Нет доступа к этому чату"));
+    member.setHidden(true);
+    members.save(member);
+    realtimeHub.broadcastChatUpdated(chat, "chat.delete", user.getId(), null);
+  }
+
+  @Transactional
+  public void revealChatForMembers(ChatDialog chat) {
+    List<ChatMember> hiddenMembers = members.findByChat(chat).stream()
+      .filter(ChatMember::isHidden)
+      .toList();
+    if (hiddenMembers.isEmpty()) {
+      return;
+    }
+    hiddenMembers.forEach((member) -> member.setHidden(false));
+    members.saveAll(hiddenMembers);
   }
 
   @Transactional(readOnly = true)

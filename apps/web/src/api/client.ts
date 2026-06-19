@@ -393,6 +393,13 @@ export function deleteBackendGroup(token: string, groupId: string) {
   });
 }
 
+export function deleteBackendDirectChat(token: string, chatId: string) {
+  return request<void>(`/api/chats/${chatId}`, {
+    method: "DELETE",
+    token
+  });
+}
+
 export function getAdminMe(token: string) {
   return request<AdminMe>("/api/admin/me", { token });
 }

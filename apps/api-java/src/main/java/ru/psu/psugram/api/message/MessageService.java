@@ -89,6 +89,7 @@ public class MessageService {
   @Transactional
   public MessageDto send(UserAccount user, String chatId, SendMessageRequest request) {
     ChatDialog chat = chatService.requireMemberChat(chatId, user);
+    chatService.revealChatForMembers(chat);
     ChatMessage message = messages.save(new ChatMessage(
       chat,
       user,
@@ -110,6 +111,7 @@ public class MessageService {
     Double durationSec
   ) {
     ChatDialog chat = chatService.requireMemberChat(chatId, user);
+    chatService.revealChatForMembers(chat);
     if (file == null || file.isEmpty()) {
       throw new ApiException(HttpStatus.BAD_REQUEST, "Файл пустой");
     }
@@ -197,6 +199,7 @@ public class MessageService {
 
     chatService.requireMemberChat(source.getChat().getId(), user);
     ChatDialog targetChat = chatService.requireMemberChat(request.targetChatId(), user);
+    chatService.revealChatForMembers(targetChat);
 
     ChatMessage forwarded = messages.save(new ChatMessage(
       targetChat,

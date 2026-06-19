@@ -31,6 +31,8 @@ public class ChatMember {
   @Column(nullable = false)
   private OffsetDateTime joinedAt;
 
+  private Boolean hidden;
+
   protected ChatMember() {
   }
 
@@ -40,6 +42,7 @@ public class ChatMember {
     this.user = user;
     this.role = role;
     this.joinedAt = OffsetDateTime.now();
+    this.hidden = Boolean.FALSE;
   }
 
   public ChatDialog getChat() {
@@ -56,5 +59,13 @@ public class ChatMember {
 
   public OffsetDateTime getJoinedAt() {
     return joinedAt;
+  }
+
+  public boolean isHidden() {
+    return Boolean.TRUE.equals(hidden);
+  }
+
+  public void setHidden(boolean hidden) {
+    this.hidden = hidden;
   }
 }
